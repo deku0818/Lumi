@@ -1,6 +1,7 @@
 import { Children, isValidElement, useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown, { type ExtraProps, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkBreaks from 'remark-breaks'
 import remarkWikiLink from 'remark-wiki-link'
 import rehypeHighlight from 'rehype-highlight'
@@ -153,6 +154,7 @@ export function Markdown({
   )
   const remarkPlugins = useMemo(() => [
     remarkGfm,
+    remarkCjkFriendly,
     ...(preserveLineBreaks ? [remarkBreaks] : []),
     ...(onNoteLink ? noteLinkPlugins : []),
   ], [preserveLineBreaks, onNoteLink])

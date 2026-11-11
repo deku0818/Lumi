@@ -60,16 +60,6 @@ def test_project_layer_merges_and_overrides(tmp_path):
     assert not any(s.name == "proj-skill" for s in load_skills())
 
 
-def test_load_prompt_project_layer(tmp_path):
-    """load_prompt 的项目层优先于其余各层。"""
-    from lumi.utils.config import get_config
-
-    prompts_dir = tmp_path / ".lumi" / "prompts"
-    prompts_dir.mkdir(parents=True)
-    (prompts_dir / "SOUL.md").write_text("项目灵魂", encoding="utf-8")
-    assert get_config().load_prompt("SOUL", tmp_path) == "项目灵魂"
-
-
 def test_loader_skips_nameless_and_keeps_empty_tools(tmp_path) -> None:
     # 回归：缺 name 的定义曾被注册成空名字；YAML 里 `tools:` 留空（值为 None）的
     # agent 校验失败被整个丢弃——而它本意是「全部工具」

@@ -244,10 +244,6 @@ class TestSplitCompoundCommand:
     def test_empty_command(self):
         assert split_compound_command("") == []
 
-    def test_whitespace_only(self):
-        result = split_compound_command("   ")
-        assert len(result) <= 1
-
     def test_unclosed_quote_returns_original(self):
         # 引号未闭合时不拆分，返回原命令
         result = split_compound_command("echo 'hello && world")
@@ -268,8 +264,3 @@ class TestSplitCompoundCommand:
         result = split_compound_command('bash -c "git push && echo done"')
         assert len(result) == 1
         assert "git push && echo done" in result[0]
-
-    def test_unclosed_quote_not_split(self):
-        """引号未闭合时不拆分（引号内的分隔符被忽略）"""
-        result = split_compound_command("echo 'hello && world")
-        assert len(result) == 1

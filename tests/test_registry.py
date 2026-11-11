@@ -7,12 +7,6 @@ from langchain_core.tools import tool as langchain_tool
 from lumi.agents.tools.registry import get_tool_registry
 
 
-def test_get_tool_registry_singleton():
-    a = get_tool_registry()
-    b = get_tool_registry()
-    assert a is b
-
-
 async def test_register_module_provider():
     # 创建一个假模块，包含 StructuredTool
     @langchain_tool

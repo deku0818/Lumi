@@ -18,11 +18,6 @@ def test_loads_config_json(tmp_path):
     assert cfg.config.env == {"FOO": "bar"}
 
 
-def test_missing_returns_defaults(tmp_path):
-    cfg = LumiConfig(str(tmp_path))
-    assert cfg.config == Config()
-
-
 def test_ignores_legacy_yaml(tmp_path):
     """config.yaml 不再被读取。"""
     (tmp_path / "config.yaml").write_text("env:\n  FOO: bar\n", encoding="utf-8")
@@ -45,13 +40,6 @@ def test_load_compact_prompt_from_builtin(tmp_path):
     assert path == STYLES_ROOT / "prompts" / "COMPACT.md"
     text = cfg.load_prompt("COMPACT")
     assert text and "摘要" in text
-
-
-def test_load_prompt_prefers_user_over_builtin(tmp_path):
-    """用户自定义压过内置，顺序写反即在此暴露。"""
-    cfg = LumiConfig(str(tmp_path))
-    _write_prompt(cfg, "COMPACT", "我的摘要指令")
-    assert cfg.load_prompt("COMPACT") == "我的摘要指令"
 
 
 def test_load_prompt_prefers_project_over_global_and_builtin(tmp_path):

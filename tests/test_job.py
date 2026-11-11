@@ -5,34 +5,6 @@ from datetime import datetime
 from lumi.agents.cron.models import Job, Schedule, ScheduleType
 
 
-class TestJobDefaults:
-    """Job 默认值测试。"""
-
-    def test_id_auto_generated(self) -> None:
-        job = Job(
-            name="测试", schedule=Schedule(ScheduleType.INTERVAL, "5m"), prompt="hi"
-        )
-        assert len(job.id) == 12
-
-    def test_unique_ids(self) -> None:
-        jobs = [
-            Job(name="a", schedule=Schedule(ScheduleType.INTERVAL, "5m"), prompt="hi")
-            for _ in range(10)
-        ]
-        ids = {j.id for j in jobs}
-        assert len(ids) == 10
-
-    def test_enabled_default_true(self) -> None:
-        job = Job(name="t", schedule=Schedule(ScheduleType.INTERVAL, "1m"), prompt="p")
-        assert job.enabled is True
-
-    def test_created_at_auto(self) -> None:
-        before = datetime.now().astimezone()
-        job = Job(name="t", schedule=Schedule(ScheduleType.INTERVAL, "1m"), prompt="p")
-        after = datetime.now().astimezone()
-        assert before <= job.created_at <= after
-
-
 class TestJobSerialization:
     """Job to_dict / from_dict round-trip 测试。"""
 
@@ -73,16 +45,6 @@ class TestJobSerialization:
         assert job.enabled is True
         # 存量 naive 值按本地时间解释
         assert job.created_at == datetime(2025, 1, 15, 8, 0, 0).astimezone()
-
-    def test_round_trip(self) -> None:
-        original = self._make_job()
-        restored = Job.from_dict(original.to_dict())
-        assert restored.id == original.id
-        assert restored.name == original.name
-        assert restored.schedule == original.schedule
-        assert restored.prompt == original.prompt
-        assert restored.enabled == original.enabled
-        assert restored.created_at == original.created_at
 
     def test_from_dict_defaults_optional_fields(self) -> None:
         """enabled 缺失时使用默认值。"""

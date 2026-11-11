@@ -95,6 +95,7 @@
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
     "remark-breaks": "^4.0.0",
+    "remark-cjk-friendly": "2.3.4",
     "remark-gfm": "^4.0.1",
     "remark-wiki-link": "^2.0.1",
     "shadcn": "^4.11.0",

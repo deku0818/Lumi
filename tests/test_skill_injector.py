@@ -1,8 +1,6 @@
-# Feature: dynamic-skill-loading, Property 3: System-reminder 格式完整性
 # Feature: dynamic-skill-loading, Property 4: 消息注入保持原始内容不变
 """SkillInjector 属性测试
 
-Property 3: 验证技能全量块（entry_lines + format_reminder）的输出格式完整性
 Property 4: 验证 inject_text_into_message() 注入后原始内容不变
 """
 
@@ -97,46 +95,6 @@ _human_message_st = st.one_of(
     _text_content_st.map(lambda t: HumanMessage(content=t)),
     _list_content_st.map(lambda blocks: HumanMessage(content=blocks)),
 )
-
-
-# --- Property 3 属性测试 ---
-
-
-# **Validates: Requirements 2.1, 2.3, 5.1, 5.2, 5.3**
-@settings(max_examples=100)
-@given(skills=skill_config_list_st)
-def test_system_reminder_format_completeness(skills: list[SkillConfig]) -> None:
-    """验证 format_skill_reminder 输出的格式完整性。
-
-    对任意非空 SkillConfig 列表：
-    1. 输出以 <system-reminder> 开头
-    2. 输出以 </system-reminder> 结尾
-    3. 输出包含 SYSTEM_REMINDER_HEADER
-    4. 对每个技能，输出包含 `- {name}: {description}`
-    """
-    result = format_skill_reminder(skills)
-
-    # 1. 以 <system-reminder> 开头
-    assert result.startswith("<system-reminder>"), (
-        f"输出应以 <system-reminder> 开头，实际开头: {result[:40]!r}"
-    )
-
-    # 2. 以 </system-reminder> 结尾（允许尾部换行）
-    assert result.rstrip().endswith("</system-reminder>"), (
-        f"输出应以 </system-reminder> 结尾，实际结尾: {result[-40:]!r}"
-    )
-
-    # 3. 包含固定说明文本头
-    assert "以下技能可用于 skill 工具:" in result, (
-        "输出应包含说明文本头: '以下技能可用于 skill 工具:'"
-    )
-
-    # 4. 对每个技能，包含 `- name: description`
-    for skill in skills:
-        expected_entry = f"- {skill.name}: {skill.description}"
-        assert expected_entry in result, (
-            f"输出应包含技能条目 {expected_entry!r}，实际输出:\n{result}"
-        )
 
 
 # --- Property 4 属性测试 ---

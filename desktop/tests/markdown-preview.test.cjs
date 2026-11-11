@@ -7,6 +7,22 @@ const { renderMarkdown } = loadRenderer('tests/fixtures/markdown.tsx', {
   localStorage: { getItem: () => 'zh' }, navigator: { language: 'zh' },
 }, ['react', 'react/*', 'react-dom', 'react-dom/*'])
 
+test('CJK punctuation closes bold labels without bolding the following prices', () => {
+  const source = '**截至 2026 年 11 月 30 日：**输入 $2、输出 $10 / 百万 tokens。\n\n**优惠结束后：**输入 $4、输出 $20 / 百万 tokens。'
+  const expected = '<p><strong>截至 2026 年 11 月 30 日：</strong>输入 $2、输出 $10 / 百万 tokens。</p>\n<p><strong>优惠结束后：</strong>输入 $4、输出 $20 / 百万 tokens。</p>'
+  assert.equal(renderMarkdown(source), expected)
+  assert.equal(renderMarkdown(source, true, true), expected)
+})
+
+test('CJK compatibility preserves literal asterisks in escapes and code', () => {
+  assert.equal(renderMarkdown('\\*\\*优惠结束后：\\*\\*输入 $4'), '<p>**优惠结束后：**输入 $4</p>')
+  assert.equal(renderMarkdown('`**优惠结束后：**输入 $4`'), '<p><code>**优惠结束后：**输入 $4</code></p>')
+  const code = renderMarkdown('```text\n**优惠结束后：**输入 $4\n```').match(/<pre>([\s\S]*?)<\/pre>/)?.[1]
+  assert.ok(code.includes('**优惠结束后：**输入 $4'))
+  assert.doesNotMatch(code, /<strong>/)
+  assert.equal(renderMarkdown('普通 **bold** 和 *italic*。'), '<p>普通 <strong>bold</strong> 和 <em>italic</em>。</p>')
+})
+
 test('resource previews preserve single newlines and separate paragraphs', () => {
   const html = renderMarkdown('第一行\n第二行\n\n新段落', true)
   assert.match(html, /<p>第一行<br\/>\n第二行<\/p>/)

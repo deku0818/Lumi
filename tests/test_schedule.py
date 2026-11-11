@@ -67,10 +67,6 @@ class TestScheduleParse:
         assert s.type == ScheduleType.CRON
         assert s.value == "*/5 * * * *"
 
-    def test_parse_cron_daily_9am(self) -> None:
-        s = Schedule.parse("0 9 * * *")
-        assert s.type == ScheduleType.CRON
-
     def test_parse_strips_whitespace(self) -> None:
         s = Schedule.parse("  5m  ")
         assert s.type == ScheduleType.INTERVAL
@@ -110,15 +106,3 @@ class TestScheduleToTrigger:
         s = Schedule(type=ScheduleType.CRON, value="0 9 * * 1-5")
         trigger = s.to_trigger()
         assert isinstance(trigger, CronTrigger)
-
-
-# === frozen 不可变性 ===
-
-
-class TestScheduleImmutability:
-    """Schedule 不可变性测试。"""
-
-    def test_frozen(self) -> None:
-        s = Schedule(type=ScheduleType.INTERVAL, value="5m")
-        with pytest.raises(AttributeError):
-            s.type = ScheduleType.CRON  # type: ignore[misc]

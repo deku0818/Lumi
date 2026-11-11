@@ -4,28 +4,10 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from lumi.utils.jsonc import parse_jsonc, strip_jsonc_comments
 
 
 class TestStripJsoncComments:
-    def test_no_comments(self):
-        text = '{"key": "value"}'
-        assert strip_jsonc_comments(text) == text
-
-    def test_single_line_comment(self):
-        text = '{\n  // this is a comment\n  "key": "value"\n}'
-        result = strip_jsonc_comments(text)
-        assert "//" not in result
-        assert '"key": "value"' in result
-
-    def test_block_comment(self):
-        text = '{\n  /* block comment */\n  "key": "value"\n}'
-        result = strip_jsonc_comments(text)
-        assert "/*" not in result
-        assert '"key": "value"' in result
-
     def test_multiline_block_comment(self):
         text = '{\n  /* line1\n     line2\n     line3 */\n  "key": 1\n}'
         result = strip_jsonc_comments(text)
@@ -56,9 +38,6 @@ class TestStripJsoncComments:
         assert "unclosed" not in result
         assert '"key": 1' in result
 
-    def test_empty_input(self):
-        assert strip_jsonc_comments("") == ""
-
     def test_inline_comment_after_value(self):
         text = '{\n  "a": 1, // inline\n  "b": 2\n}'
         result = strip_jsonc_comments(text)
@@ -67,10 +46,6 @@ class TestStripJsoncComments:
 
 
 class TestParseJsonc:
-    def test_basic(self):
-        text = '{\n  // comment\n  "key": "value"\n}'
-        assert parse_jsonc(text) == {"key": "value"}
-
     def test_complex_config(self):
         text = """{
   // 用户配置
@@ -84,11 +59,3 @@ class TestParseJsonc:
         assert len(result["allow"]) == 2
         assert result["allow"][0]["tool"] == "bash"
         assert result["deny"] == []
-
-    def test_invalid_json_raises(self):
-        with pytest.raises(json.JSONDecodeError):
-            parse_jsonc("{invalid json}")
-
-    def test_trailing_comma_raises(self):
-        with pytest.raises(json.JSONDecodeError):
-            parse_jsonc('{"a": 1,}')

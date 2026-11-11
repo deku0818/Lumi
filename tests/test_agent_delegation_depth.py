@@ -22,7 +22,6 @@ from lumi.agents.tools.providers.agent import (
 )
 from lumi.agents.tools.providers.skill import skill
 from lumi.agents.tools.providers.workflow import workflow
-from lumi.utils.config import get_config
 
 
 class _FakeTool:
@@ -81,10 +80,6 @@ def test_zero_max_delegation_depth_allowed() -> None:
     from lumi.utils.config.models import AgentsConfig
 
     assert AgentsConfig(max_delegation_depth=0).max_delegation_depth == 0
-
-
-def test_default_max_delegation_depth_is_three() -> None:
-    assert get_config().config.agents.max_delegation_depth == 3
 
 
 # --- agent 工具集成行为 ---

@@ -605,7 +605,7 @@ body.resizing-col iframe { pointer-events: none !important; }
 }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
-.md strong { font-weight: var(--ui-weight-semibold); }
+.md strong { font-weight: 900; }
 .md p { margin: 0.5em 0; text-wrap: pretty; }
 .md h1, .md h2, .md h3, .md h4 {
   margin: 0.85em 0 0.4em;

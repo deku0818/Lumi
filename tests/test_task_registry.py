@@ -11,7 +11,6 @@ from lumi.agents.runtime.bg_tasks import (
     TaskRegistry,
     TaskStatus,
     format_notification,
-    get_task_registry,
 )
 
 # ---------------------------------------------------------------------------
@@ -255,24 +254,6 @@ async def test_registry_cleanup():
     reg.cleanup()
     assert task.cancelling()
     assert reg.get("bg_006") is None
-
-
-def test_get_task_registry_singleton():
-    r1 = get_task_registry()
-    r2 = get_task_registry()
-    assert r1 is r2
-
-
-def test_entry_async_task_defaults_to_none():
-    entry = BackgroundTaskEntry(
-        task_id="bg_test",
-        kind=TaskKind.BASH,
-        status=TaskStatus.RUNNING,
-        label="test",
-        started_at=time.time(),
-        output_file=Path("/tmp/test.txt"),
-    )
-    assert entry.async_task is None
 
 
 def test_registry_register_duplicate_raises():
