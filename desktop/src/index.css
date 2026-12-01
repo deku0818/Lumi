@@ -1031,6 +1031,19 @@ body.resizing-col iframe { pointer-events: none !important; }
 .ssh-state-card { padding:21px 20px 19px; min-height:154px; border:1px solid color-mix(in srgb,var(--color-line) 65%,transparent); border-radius:13px; background:linear-gradient(135deg,var(--color-canvas),color-mix(in srgb,var(--color-canvas) 30%,var(--color-panel))); }
 .ssh-state-card h3 { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:550; margin:0 0 9px; }
 .ssh-state-card h3 > svg { color:var(--color-accent); flex-shrink:0; }
+.machine-toolbar-tab {
+  @apply relative inline-flex h-11 max-w-48 shrink-0 items-center gap-2 px-3 text-sm text-muted-foreground hover:text-ink;
+}
+.machine-toolbar-tab[aria-pressed="true"] { color: var(--color-ink); }
+.machine-toolbar-tab[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
 .remote-progress-link { display:flex; align-items:flex-start; gap:8px; width:100%; padding:7px 10px; border-radius:7px; text-align:left; font-size:11px; color:var(--color-muted); }
 .remote-progress-link:hover { background:var(--color-surface); color:var(--color-ink); }
 .remote-progress-link > :first-child { margin-top:2px; flex-shrink:0; }

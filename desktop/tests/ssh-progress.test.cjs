@@ -64,6 +64,23 @@ test('updating servers show the Settings progress entry even with cached project
   assert.ok(renderSidebar(status('error')).includes('连接未完成'))
 })
 
+test('a ready SSH tunnel with cached sessions follows the gateway through retry and failure', () => {
+  const cached = [{ thread_id: 'cached', title: '已有会话', backend: 'remote', workspace_dir: '/work' }]
+  const retrying = renderSidebar(status('ready'), cached, 'closed')
+  assert.match(retrying, />连接中</)
+  assert.doesNotMatch(retrying, /重新连接/)
+  const stopped = renderSidebar(status('ready'), cached, 'failed')
+  assert.match(stopped, /重新连接/)
+  assert.match(stopped, /已有会话/)
+})
+
+test('each connected empty machine has its own new-chat entry next to its name', () => {
+  const html = renderSidebar([status('ready'), status('ready', { id: '第二台机器' })], [], 'open')
+  const first = html.indexOf('还没有会话 · 点此新建')
+  assert.ok(html.indexOf('工作服务器') < first && first < html.indexOf('第二台机器'))
+  assert.equal((html.match(/还没有会话 · 点此新建/g) || []).length, 2)
+})
+
 test('the shared connection body follows preparation, reconnect, success and failure', () => {
   for (const [phase, title, step] of [
     ['updating', '正在更新远端 Lumi', '准备 Lumi'],

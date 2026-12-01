@@ -25,9 +25,9 @@ import {
   X,
 } from 'lucide-react'
 import { useUpdateState } from '../update'
-import { ConnectionProgressLink, MachineIcon, MachineMark, ReconnectButton, useMachineConn, useMachineSsh, type MachineMarker } from './MachineTabs'
-import { sshBusy } from '../lib/sshStatus'
-import type { ChannelInfo, ConnState, Machine, SessionMeta } from '../types'
+import { MachineIcon, MachineMark, ReconnectButton, useMachineConn, useMachineSsh, useMachineStatus, type MachineMarker } from './MachineTabs'
+import { StatusDot } from './SettingsKit'
+import type { ChannelInfo, ConnState, Machine, SessionMeta, SshStatus } from '../types'
 import { basename, botOfThread, machineColor, machineName, sessionKey, beOf, timeAgo, FLOAT_GAP } from '@/lib/utils'
 import { useI18n, LANGS } from '../i18n'
 import {
@@ -208,8 +208,6 @@ export const Sidebar = memo(function Sidebar({
 
   // 禁用（已配置但不连接）的机器从侧栏隐藏；machineColor 仍用全量 machines 保持配色稳定
   const visibleMachines = machines.filter((m) => m.enabled !== false)
-  const progressMachines = visibleMachines.filter(m => sshBusy(ssh[m.id]) || ssh[m.id]?.phase === 'error')
-  const progressIds = new Set(progressMachines.map(m => m.id))
   const multi = visibleMachines.length > 1
   const dispName = (s: SessionMeta) => s.title || s.first_message || t('sidebar.untitled')
   const matchesSearch = (s: SessionMeta) => dispName(s).toLowerCase().includes(queryLower)
@@ -329,12 +327,7 @@ export const Sidebar = memo(function Sidebar({
         ) : cn === 'open' && loadedBackends[m.id] ? (
           // 确凿的空态：连接就绪且该机器的列表成功返回过（未返回前显示连接中，
           // 别把「首拉还没到手/失败」渲染成「没有会话」）
-          <button
-            onClick={() => onNewChat(m.id)}
-            className="w-full text-left px-3 py-1.5 text-xs text-muted-foreground/60 hover:text-ink transition"
-          >
-            {t('sidebar.noSessionsNew')}
-          </button>
+          <EmptyMachineLink onClick={() => onNewChat(m.id)} />
         ) : (
           <div className="px-3 py-1.5 text-xs text-muted-foreground/60 animate-pulse">{t('common.connecting')}</div>
         )}
@@ -352,12 +345,14 @@ export const Sidebar = memo(function Sidebar({
   const noMatch = query && !pinned.length && !projects.length
   const content = (
     <>
-      {progressMachines.map(m => <div key={m.id} className="mb-2">
-        <div className="flex items-center gap-1.5 px-2.5 pt-2 pb-1 text-xs text-muted-foreground">
-          <MachineMark id={m.id} size={14} /><span className="truncate">{m.name}</span>
-        </div>
-        <ConnectionProgressLink id={m.id} />
-      </div>)}
+      {visibleMachines.filter(m => ssh[m.id]).map(m => (
+        <SshMachineRow
+          key={m.id}
+          machine={m}
+          phase={ssh[m.id].phase}
+          onNewChat={!query && loadedBackends[m.id] && !withGroups.has(m.id) ? () => onNewChat(m.id) : undefined}
+        />
+      ))}
       {pinned.length > 0 && (
         <>
           <SectionLabel>{t('sidebar.pinned')}</SectionLabel>
@@ -365,7 +360,7 @@ export const Sidebar = memo(function Sidebar({
         </>
       )}
       {noMatch ? <div className="px-3 py-3 text-center text-xs text-muted-foreground">{t('sidebar.noMatch')}</div> : projects}
-      {!query && visibleMachines.filter((m) => !withGroups.has(m.id) && !progressIds.has(m.id)).map(renderMachinePlaceholder)}
+      {!query && visibleMachines.filter((m) => !withGroups.has(m.id) && !ssh[m.id]).map(renderMachinePlaceholder)}
     </>
   )
 
@@ -457,6 +452,51 @@ export const Sidebar = memo(function Sidebar({
     </aside>
   )
 })
+
+function EmptyMachineLink({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n()
+  return (
+    <button onClick={onClick} className="w-full text-left px-3 py-1.5 text-xs text-muted-foreground/60 hover:text-ink transition">
+      {t('sidebar.noSessionsNew')}
+    </button>
+  )
+}
+
+const machineStatusLabels = {
+  connected: { tone: 'ok', label: 'sidebar.connected' },
+  stopped: { tone: 'error', label: 'sidebar.disconnected' },
+  retrying: { tone: 'warn', label: 'sidebar.connecting' },
+} as const
+
+function SshMachineRow({ machine, phase, onNewChat }: {
+  machine: Machine
+  phase: SshStatus['phase']
+  onNewChat?: () => void
+}) {
+  const { t } = useI18n()
+  const { state, action } = useMachineStatus(machine.id)
+  const { tone, label } = machineStatusLabels[state]
+  const title = action?.label === 'ssh.viewProgress' ? `${t('ssh.state.' + phase)} · ${t(action.label)}`
+    : action && t(action.label)
+  return (
+    <div className="mb-2">
+      <button
+        disabled={!action}
+        onClick={action?.run}
+        title={title}
+        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-ink enabled:hover:bg-surface"
+      >
+        <MachineMark id={machine.id} size={14} />
+        <span className="truncate">{machine.name}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+          <StatusDot tone={tone} />
+          {t(label)}
+        </span>
+      </button>
+      {state === 'connected' && onNewChat && <EmptyMachineLink onClick={onNewChat} />}
+    </div>
+  )
+}
 
 // 更新提示条：只在「此刻能装」时出现——Win/Linux 下载完成（ready），或 macOS 检测到新版
 // （available + manual，点击把下载转交浏览器）。检查中/下载中一律静默，不打扰当前操作；

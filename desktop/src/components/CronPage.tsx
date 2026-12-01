@@ -1,24 +1,27 @@
 // 定时任务管理整页视图（参考 Cowork Scheduled tasks）。
-// 列表页：标题 + 新建按钮 → 信息条幅 → 任务卡片网格；
+// 列表页：机器选择与新建入口 → 连接状态或任务列表；
 // 详情页：返回链接 → 大标题 + 编辑/删除/立即运行 → 开关 + 状态 + 下次运行
 //        → 左右两栏「执行记录 | 任务内容」。
 // 数据经 gateway 的 cron RPC 读写；cron.result/cron.running 事件由 App 转为
 // version/activeRuns props 驱动刷新，本组件不直接订阅 WS。
 import { useCallback, useState } from 'react'
 import {
+  ArrowRight,
   ChevronLeft,
   Clock,
   Info,
   Loader2,
   SquarePen,
   Play,
+  RotateCw,
   Plus,
   Trash2,
+  WifiOff,
 } from 'lucide-react'
 import type { CronActiveRun, CronJob } from '../types'
 import { useI18n, type Translate } from '../i18n'
 import { ConfirmDialog } from './ConfirmDialog'
-import { MachineScope, useMachine } from './MachineTabs'
+import { MachineScope, useMachine, useMachines, useMachineStatus } from './MachineTabs'
 import {
   Dialog,
   DialogContent,
@@ -27,7 +30,7 @@ import {
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
-import { beOf, errorMessage } from '@/lib/utils'
+import { beOf, errorMessage, machineName } from '@/lib/utils'
 import { CARD_L1, CARD_L1_HOVER } from './glass'
 import { Empty } from './SettingsKit'
 import { RunRecords } from './CronRuns'
@@ -170,50 +173,45 @@ export function CronPage({
         />
       ) : (
         <div className="max-w-4xl mx-auto w-full px-8 py-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h1 className="serif text-2xl">{t('cron.title')}</h1>
-              <p className="text-sm text-muted-foreground mt-1">{t('cron.subtitle')}</p>
-            </div>
-            {/* 同 ProjectsPage：新建在选择条上方，选中机器离线时自行禁用 */}
-            <Button
-              onClick={() => setDialog({ job: null })}
-              disabled={offline}
-              className="shrink-0 rounded-xl gap-1.5"
-            >
-              <Plus size={15} />
-              {t('cron.new')}
-            </Button>
-          </div>
-
+          <h1 className="serif text-3xl">{t('cron.title')}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{t('cron.subtitle')}</p>
           <MachineScope
             value={machine}
             onChange={pickMachine}
-            tabsClassName="mt-4 flex flex-wrap gap-2"
+            action={
+              <Button
+                onClick={() => setDialog({ job: null })}
+                disabled={offline}
+                className="disabled:bg-surface disabled:text-muted-foreground disabled:opacity-100"
+              >
+                <Plus size={15} />
+                {t('cron.new')}
+              </Button>
+            }
+            offline={<CronConnectionNotice machine={machine} />}
           >
-
-          <div className={`mt-5 flex items-center gap-2.5 ${CARD_L1} px-4 py-3 text-sm text-muted-foreground`}>
-            <Info size={15} className="shrink-0 text-info" />
-            {t('cron.banner')}
-          </div>
-
-          {shownJobs.length === 0 ? (
-            <Empty size="page" icon={<Clock />} title={t('cron.empty')}>
-              {t('cron.emptyHint')}
-            </Empty>
-          ) : (
-            <div className="mt-5 grid gap-4 grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
-              {shownJobs.map((job) => (
-                <JobCard
-                  key={job.id}
-                  job={job}
-                  running={machineRuns?.some(r => r.job_id === job.id) ?? false}
-                  onOpen={() => setSelectedId(job.id)}
-                  onToggle={(v) => toggle(job, v)}
-                />
-              ))}
+            <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
+              <Info size={14} className="shrink-0" />
+              {t('cron.banner')}
             </div>
-          )}
+
+            {shownJobs.length === 0 ? (
+              <Empty size="page" icon={<Clock />} title={t('cron.empty')}>
+                {t('cron.emptyHint')}
+              </Empty>
+            ) : (
+              <div className="mt-5 grid gap-4 grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
+                {shownJobs.map((job) => (
+                  <JobCard
+                    key={job.id}
+                    job={job}
+                    running={machineRuns?.some(r => r.job_id === job.id) ?? false}
+                    onOpen={() => setSelectedId(job.id)}
+                    onToggle={(v) => toggle(job, v)}
+                  />
+                ))}
+              </div>
+            )}
           </MachineScope>
         </div>
       )}
@@ -237,6 +235,35 @@ export function CronPage({
           onConfirm={() => doDelete(pendingDelete)}
           onCancel={() => setPendingDelete(null)}
         />
+      )}
+    </div>
+  )
+}
+
+function CronConnectionNotice({ machine }: { machine: string }) {
+  const { t } = useI18n()
+  const { state, auth, action } = useMachineStatus(machine)
+  const name = machineName(machine, useMachines())
+  const connecting = state === 'retrying'
+  const hint = auth ? 'machines.authHint' : connecting ? 'cron.connectingHint' : 'cron.disconnectedHint'
+
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl border border-line bg-canvas px-4 py-4">
+      <div className="flex min-w-0 flex-1 basis-48 items-center gap-3.5" role="status">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel">
+          {connecting
+            ? <Loader2 size={18} className="text-primary motion-safe:animate-spin" />
+            : <WifiOff size={18} className="text-error" />}
+        </span>
+        <div className="min-w-0">
+          <div className="break-words text-sm font-medium">{t(connecting ? 'cron.connectingTo' : 'cron.disconnectedFrom', { name })}</div>
+          <div className="mt-0.5 text-xs text-muted-foreground">{t(hint)}</div>
+        </div>
+      </div>
+      {action && (
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={action.run}>
+          {t(action.label)} {action.label === 'ssh.viewProgress' ? <ArrowRight /> : <RotateCw />}
+        </Button>
       )}
     </div>
   )

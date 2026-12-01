@@ -24,7 +24,7 @@ export const useMachines = (): Machine[] => useContext(Ctx).machines
 export const useMachineConn = (): Record<string, ConnState> => useContext(Ctx).conn
 export const useMachineSsh = (): Record<string, SshStatus> => useContext(Ctx).ssh
 
-export function ConnectionProgressLink({ id }: { id: string }) {
+function ConnectionProgressLink({ id }: { id: string }) {
   const { ssh, openConnection } = useContext(Ctx)
   const { t } = useI18n()
   const status = ssh[id]
@@ -57,6 +57,26 @@ export function useMachine(id: string): { scope: ScopeState; error: ConnError } 
         ? 'stopped'
         : 'retrying'
   return { scope, error }
+}
+
+type ConnectionAction = { label: 'ssh.viewProgress' | 'machines.reconnect'; run: () => void }
+
+export function useMachineStatus(id: string): { state: ScopeState; auth: boolean; action?: ConnectionAction } {
+  const { scope, error } = useMachine(id)
+  const { ssh, openConnection, reconnect } = useContext(Ctx)
+  const status = ssh[id]
+  if (status && (scope === 'connected' || status.phase !== 'ready')) {
+    return {
+      state: scope === 'connected' ? scope : sshBusy(status) ? 'retrying' : 'stopped',
+      auth: false,
+      action: { label: 'ssh.viewProgress', run: () => openConnection(id) },
+    }
+  }
+  return {
+    state: scope,
+    auth: scope === 'stopped' && error === 'auth',
+    action: scope === 'stopped' ? { label: 'machines.reconnect', run: () => reconnect(id) } : undefined,
+  }
 }
 
 // 挂靠连接态的取数 effect：机器没连上时不发请求（Gateway 立即 reject 且无人重试），
@@ -153,36 +173,34 @@ export function ReconnectButton({ id, label, className = '' }: { id: string; lab
   )
 }
 
-// 「先选机器」选择条：多机时渲染一排机器 pill；单机自然退化为 null（无需调用方各自判断）。
 function MachineTabs({
   value,
   onChange,
-  className = 'flex flex-wrap gap-2 mb-4',
+  action,
 }: {
   value: string
   onChange: (id: string) => void
-  className?: string
+  action?: ReactNode
 }) {
-  const { conn } = useContext(Ctx)
-  // 已关闭（不连接）的机器不出 pill
-  const shown = useMachines().filter((m) => m.enabled !== false)
-  if (shown.length <= 1) return null
+  const { machines, conn } = useContext(Ctx)
+  const shown = machines.filter(m => m.enabled !== false)
+  const tabs = shown.length > 1 && shown.map(m => (
+    <button
+      key={m.id}
+      onClick={() => onChange(m.id)}
+      aria-pressed={m.id === value}
+      title={m.name}
+      className={action ? 'machine-toolbar-tab' : `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm border border-line text-muted-foreground hover:text-ink hover:border-separator aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-ink ${conn[m.id] === 'open' ? '' : 'opacity-60'}`}
+    >
+      <MachineIcon id={m.id} size={14} />
+      <span className="truncate">{m.name}</span>
+    </button>
+  ))
+  if (!action) return tabs && <div className="mb-4 flex flex-wrap gap-2">{tabs}</div>
   return (
-    <div className={className}>
-      {shown.map((m) => (
-        <button
-          key={m.id}
-          onClick={() => onChange(m.id)}
-          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm border transition ${
-            m.id === value
-              ? 'border-primary/50 bg-primary/10 text-ink'
-              : 'border-line text-muted-foreground hover:text-ink hover:border-separator'
-          } ${conn[m.id] === 'open' ? '' : 'opacity-60'}`}
-        >
-          <MachineIcon id={m.id} size={14} />
-          {m.name}
-        </button>
-      ))}
+    <div className="mt-6 flex items-end gap-3 border-b border-line">
+      <div className="flex min-w-0 gap-1 overflow-x-auto">{tabs}</div>
+      <div className="ml-auto shrink-0 pb-1.5">{action}</div>
     </div>
   )
 }
@@ -192,12 +210,14 @@ function MachineTabs({
 export function MachineScope({
   value,
   onChange,
-  tabsClassName,
+  action,
+  offline,
   children,
 }: {
   value: string
   onChange: (id: string) => void
-  tabsClassName?: string
+  action?: ReactNode
+  offline?: ReactNode
   children: ReactNode
 }) {
   const machines = useMachines()
@@ -212,10 +232,10 @@ export function MachineScope({
   if (gone) return null // 下一帧就会带着 fallback 重来，这一帧不必渲染半个状态
   return (
     <>
-      <MachineTabs value={value} onChange={onChange} className={tabsClassName} />
+      <MachineTabs value={value} onChange={onChange} action={action} />
       {scope === 'connected' ? (
         children
-      ) : (
+      ) : offline ?? (
         <MachineOffline id={value} retrying={scope === 'retrying'} auth={error === 'auth'} />
       )}
     </>

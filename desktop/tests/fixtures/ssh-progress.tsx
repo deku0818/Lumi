@@ -5,19 +5,24 @@ import { MachinesProvider } from '../../src/components/MachineTabs'
 import { Sidebar } from '../../src/components/Sidebar'
 import { SshConnectionBody } from '../../src/components/SshConnectionView'
 import { TooltipProvider } from '../../src/components/ui/tooltip'
-import type { SessionMeta, SshStatus } from '../../src/types'
+import type { ConnState, SessionMeta, SshStatus } from '../../src/types'
 
 const machine = { id: 'remote', name: '工作服务器', host: 'fixture-host' }
 const noop = () => {}
 
-export function renderSidebar(status: SshStatus, sessions: SessionMeta[] = []): string {
+export function renderSidebar(status: SshStatus | SshStatus[], sessions: SessionMeta[] = [], connection: ConnState = 'connecting'): string {
+  const statuses = Array.isArray(status) ? status : [status]
+  const machines = statuses.map(s => s.id === machine.id ? machine : { id: s.id, name: s.id })
+  const conn = Object.fromEntries(machines.map(m => [m.id, connection]))
+  const ssh = Object.fromEntries(statuses.map(s => [s.id, s]))
+  const loadedBackends = Object.fromEntries(machines.map(m => [m.id, true as const]))
   return renderToStaticMarkup(createElement(I18nProvider, {
     children: createElement(MachinesProvider, {
-      value: { machines: [machine], conn: { remote: 'connecting' }, err: {}, ssh: { remote: status }, reconnect: noop, openConnection: noop },
+      value: { machines, conn, err: {}, ssh, reconnect: noop, openConnection: noop },
       children: createElement(TooltipProvider, { children: createElement(Sidebar, {
         width: 256, open: true, onToggle: noop, showTitleDrag: false,
-        sessions, loadedBackends: {}, machines: [machine], channels: {}, currentKey: '',
-        conn: 'connecting', backend: 'remote', workspace: '', activity: {}, projectsActive: false, scheduledActive: false,
+        sessions, loadedBackends, machines, channels: {}, currentKey: '',
+        conn: connection, backend: 'remote', workspace: '', activity: {}, projectsActive: false, scheduledActive: false,
         onSelect: noop, onNew: noop, onNewChat: noop, onNewChatIn: noop,
         onOpenProjects: noop, onOpenScheduled: noop, onOpenSettings: noop,
         onPin: noop, onRename: noop, onDelete: noop,
