@@ -272,6 +272,7 @@ test('chat reconnect preserves thread identity, live running state and event rou
   })
   const context = {
     createGateway: () => new ChatGateway(), connsRef: { current: {} }, activeRef: { current: '' },
+    getHistoryRevision: key => store[key]?.historyRevision ?? 0,
     setStore: update => { store = update(store) }, setConn() {}, setWorkspaceDir() {},
     applySessionModel: (key, model) => models.push({ key, model }),
     handleEvent: (event, backend) => events.push({ event, backend }), onTasks() {},

@@ -1,7 +1,7 @@
 import { initialSshFields, type SshFormFields, type SshFormCredentials, type SshConnectionProcess } from '../lib/sshFormState.ts'
 import { errorMessage } from '@/lib/utils'
 import { Check,KeyRound,Plus,RefreshCw,Server,ShieldCheck } from 'lucide-react'
-import { useEffect,useRef,useState,type JSX } from 'react'
+import { useCallback,useEffect,useRef,useState,type JSX } from 'react'
 import { useI18n } from '../i18n.ts'
 import type { BackendRemote } from '../types.ts'
 import { ScrollFade } from './ScrollFade.tsx'
@@ -41,9 +41,9 @@ export function SshHostForm({ initial, onClose, onConnected, continueLabel }: Ss
   function updateCredentials(patch: Partial<SshFormCredentials>): void {
     setCredentials(current => ({ ...current, ...patch }))
   }
-  function updateProcess(patch: Partial<SshConnectionProcess>): void {
+  const updateProcess = useCallback((patch: Partial<SshConnectionProcess>): void => {
     setProcess(current => ({ ...current, ...patch }))
-  }
+  }, [])
 
   const machineRef = useRef<BackendRemote | undefined>(initial?.id ? initial : undefined)
   const baseline = useRef(initial?.id ? initial : undefined)
@@ -63,10 +63,13 @@ export function SshHostForm({ initial, onClose, onConnected, continueLabel }: Ss
     attempt.current.cancelled = false
     return () => { attempt.current.cancelled = true; void rollback().catch(() => {}) }
   }, [])
-  const loadHosts = () => window.lumi.ssh.hosts().then(setHosts).catch(e => updateProcess({ error: errorMessage(e) }))
-  useEffect(() => { void loadHosts() }, [])
+  const loadHosts = useCallback(
+    () => window.lumi.ssh.hosts().then(setHosts).catch(e => updateProcess({ error: errorMessage(e) })),
+    [updateProcess],
+  )
+  useEffect(() => { void loadHosts() }, [loadHosts])
   // Subscribe before connect() so fast local IPC events cannot beat a React effect.
-  useEffect(() => window.lumi.ssh.onStatus(state => { if (state.id === attempt.current.id && !attempt.current.cancelled) updateProcess({ status: state }) }), [])
+  useEffect(() => window.lumi.ssh.onStatus(state => { if (state.id === attempt.current.id && !attempt.current.cancelled) updateProcess({ status: state }) }), [updateProcess])
   useEffect(() => {
     if (!host) { setResolved(''); return }
     let alive = true

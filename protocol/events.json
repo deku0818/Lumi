@@ -3,7 +3,7 @@
   "version": 2,
   "events": {
     "gateway.ready": { "payload": { "version": "string", "protocol": "number", "model": "string", "workspace": "string", "workspace_bound": "boolean", "running": "boolean", "run_started_at": "number|null" }, "note": "连接握手，由 ws 端点直接发出；workspace 未绑定(workspace_bound=false)时仍给出进程 cwd 兜底值，仅供展示，不代表已绑定项目。running/run_started_at（epoch 毫秒）为续接时的活跃轮状态，供前端恢复运行态与本轮计时。model 仅供展示（握手时连接尚未绑定 thread，它是新会话默认而非某个会话的模型）——会话模型由 switch_session / new_session 下发" },
-    "turn.start": { "payload": { "message_id": "string" }, "note": "轮开始，前端据此恢复运行态与停止按钮。真实用户轮（send_message / regenerate / edit_resend / 技能命令）携带用户消息的落库 id，供乐观气泡上锚、时间旅行与模型固化；后台通知自动续答的 message_id 为空，不上锚、不固化模型。系统命令（/compact 等）不发此事件" },
+    "turn.start": { "payload": { "message_id": "string", "files?": "string[]" }, "note": "轮开始，前端据此恢复运行态与停止按钮。真实用户轮（send_message / regenerate / edit_resend / 技能命令）携带用户消息的落库 id，供乐观气泡上锚、时间旅行与模型固化；后台通知自动续答的 message_id 为空，不上锚、不固化模型。系统命令（/compact 等）不发此事件" },
     "message.start": { "payload": {} },
     "message.delta": { "payload": { "text": "string", "usage?": "Usage" } },
     "thinking.delta": { "payload": { "text": "string", "usage?": "Usage" }, "note": "模型思考增量（Anthropic thinking 块 / 方言 reasoning_content）" },
@@ -27,7 +27,7 @@
     },
     "cron.running": { "payload": { "runs": "{job_id,thread_id,started_at}[]" }, "note": "当前正在执行的 run 快照（进程级），开始/结束时推送；每条含 thread_id（非空可点进观测直播）+ started_at。前端按机器分段存放，派生运行中 job_ids 标指示、并在执行记录顶部显示活条目" },
     "cron.jobs": { "payload": {}, "note": "任务增删改（agent 工具或 desktop UI）后由 JobStore 广播的信号，前端据此重拉 list_cron_jobs（跨机器 fan-out），无需手动刷新" },
-    "subagent.event": { "payload": ["agent_id", "turn_id", "seq", "event_type", "data"], "note": "已持久化的子会话观察事件；按 seq 去重，丢帧用 subagent_history 补齐" },
+    "subagent.event": { "payload": { "agent_id": "string", "turn_id": "string", "seq": "number", "event_type": "string", "data": "object" }, "note": "已持久化的子会话观察事件；按 seq 去重，丢帧用 subagent_history 补齐" },
     "bg_tasks.update": { "payload": { "tasks": "BgTask[]" }, "note": "后台任务（bash/agent/workflow）状态或进度变更，广播全量快照，前端按 thread_id 过滤；task 含 kind/status/prompt(任务内容,截断)/streams_output(是否边跑边写输出文件)/output_file/progress。progress 形状按 kind 分两族：workflow 为 phase/done/total/running/last_log，agent 为 tool/tools_done" },
     "channel.activity": { "payload": { "thread_id": "string", "channel": "string" }, "note": "IM 渠道会话跑完一轮，由 BroadcastHub 直接广播（不经 EventKind）；desktop 据此刷新会话列表，正在旁观该会话时重载历史" },
     "session.title": { "payload": { "thread_id": "string", "title": "string" }, "note": "desktop 会话首轮结束后自动生成标题完成，由 BroadcastHub 直接广播；前端就地更新侧栏该会话的显示名" },

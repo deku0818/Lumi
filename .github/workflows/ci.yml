@@ -1,6 +1,6 @@
 name: CI
 
-# push / PR 到 main 时跑后端 lint + 测试，以及桌面端 TypeScript 类型检查。
+# push / PR 到 main 时跑后端 lint + 测试，以及桌面端静态检查和回归测试。
 # 三条发布流水线（PyPI / Docker / 桌面）经 workflow_call 复用本文件作为前置门：
 # 测试不过不发版；tag 触发时再校验 tag 与 pyproject 版本一致（三方共用这一处）。
 on:
@@ -49,6 +49,9 @@ jobs:
 
   desktop:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
     steps:
       - uses: actions/checkout@v4
 
@@ -59,7 +62,17 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
 
       - run: npm ci
-        working-directory: desktop
+
+      - run: npm run lint
 
       - run: npx tsc --noEmit -p tsconfig.json
-        working-directory: desktop
+
+      - run: node node_modules/electron/install.js
+
+      - name: Enable the packaged Chromium sandbox
+        working-directory: desktop/node_modules/electron/dist
+        run: |
+          sudo chown root:root chrome-sandbox
+          sudo chmod 4755 chrome-sandbox
+
+      - run: xvfb-run -a npm test

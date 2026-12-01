@@ -3,12 +3,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Check, Wrench } from 'lucide-react'
 import { useI18n } from '../i18n'
-import type { ToolCallBrief } from '../types'
+import type { ApprovalDecision, ToolCallBrief } from '../types'
 import { Button } from '@/components/ui/button'
 import { argText, asRecord, clip, cn } from '@/lib/utils'
 import { GROUP, StepCard, StepReview, useStepper } from './StepCard'
-
-export type Decision = 'approve' | 'reject'
 
 interface ApprovalData {
   tool_calls?: ToolCallBrief[]
@@ -21,17 +19,17 @@ export function ApprovalDialog({
   onSubmit,
 }: {
   data: ApprovalData
-  onSubmit: (decisions: Decision[]) => void
+  onSubmit: (decisions: ApprovalDecision[]) => void
 }) {
   const { t } = useI18n()
   const calls = data.tool_calls ?? []
   const total = calls.length
-  const [decisions, setDecisions] = useState<Decision[]>([])
+  const [decisions, setDecisions] = useState<ApprovalDecision[]>([])
   const step = useStepper(total)
   const review = step.index === total
   const current = decisions[step.index]
 
-  const decide = (d: Decision) => {
+  const decide = (d: ApprovalDecision) => {
     const next = [...decisions]
     next[step.index] = d
     setDecisions(next)

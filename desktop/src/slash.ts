@@ -22,3 +22,12 @@ export function parseCommand(text: string): [string, string] {
 export function matchCommands(commands: SlashCommand[], prefix: string): SlashCommand[] {
   return commands.filter((c) => c.name.startsWith(prefix))
 }
+
+export function commandHighlightLength(commands: SlashCommand[], input: string): number {
+  if (!input.startsWith('/')) return 0
+  const name = input.slice(1).split(/\s/, 1)[0]
+  if (!name) return 0
+  const hasArgs = input.length > name.length + 1
+  const matches = commands.some(command => hasArgs ? command.name === name : command.name.startsWith(name))
+  return matches ? name.length + 1 : 0
+}

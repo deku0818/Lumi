@@ -40,11 +40,13 @@ export interface ToolCallBrief {
 export interface WireEventPayloads {
   'subagent.event': { agent_id: string; turn_id: string; seq: number; event_type: string; data: Record<string, unknown> }
   'gateway.ready': {
+    version: string
+    protocol: number
     model: string
     workspace: string
     workspace_bound: boolean
-    running?: boolean
-    run_started_at?: number | null
+    running: boolean
+    run_started_at: number | null
   }
   'turn.start': { message_id: string; files?: string[] } // files：本轮附件的后端路径（含落盘的粘贴图片）
   'message.start': Record<string, never>
@@ -318,6 +320,12 @@ export interface RuntimeSettings {
 
 // 工具审批模式（对齐后端 LumiAgentState.tool_mode）
 export type ToolMode = 'default' | 'accept_edits' | 'privileged' | 'auto'
+
+export type ApprovalDecision = 'approve' | 'reject'
+export type ResumeValue =
+  | string
+  | { decisions: ApprovalDecision[]; message?: string }
+  | { decision: ApprovalDecision; message?: string; set_tool_mode?: ToolMode }
 
 // 会话元数据（对齐后端 list_sessions 的 SessionSummary 序列化）
 export interface SessionMeta {

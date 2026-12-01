@@ -666,12 +666,13 @@ def mcp_add(
     scope: str = _SCOPE_OPT,
     project: str = _PROJECT_OPT,
     env: Annotated[
-        list[str], typer.Option("--env", "-e", help="stdio 环境变量 KEY=VALUE，可重复")
-    ] = [],
+        list[str] | None,
+        typer.Option("--env", "-e", help="stdio 环境变量 KEY=VALUE，可重复"),
+    ] = None,
     header: Annotated[
-        list[str],
+        list[str] | None,
         typer.Option("--header", "-H", help="HTTP 头 'Key: Value'，可重复"),
-    ] = [],
+    ] = None,
     transport: Annotated[
         str, typer.Option("--transport", "-t", help="http / sse（默认 URL 走 http）")
     ] = "",

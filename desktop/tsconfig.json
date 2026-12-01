@@ -17,5 +17,5 @@
     "baseUrl": ".",
     "paths": { "@protocol/*": ["../protocol/*"], "@/*": ["./src/*"] }
   },
-  "include": ["src", "vite.config.ts", "../protocol/events.json"]
+  "include": ["src", "tests/**/*.ts", "vite.config.ts", "../protocol/events.json"]
 }

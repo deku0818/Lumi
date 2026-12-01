@@ -16,10 +16,15 @@ function deferred() {
 function appFixture() {
   const hooks = [], gateways = [], requests = []
   let index = 0
+  let translate = key => key
   const state = initial => {
     const slot = index++
-    if (!(slot in hooks)) hooks[slot] = typeof initial === 'function' ? initial() : initial
-    return [hooks[slot], value => { hooks[slot] = typeof value === 'function' ? value(hooks[slot]) : value }]
+    if (!(slot in hooks)) {
+      const entry = { value: typeof initial === 'function' ? initial() : initial }
+      entry.set = value => { entry.value = typeof value === 'function' ? value(entry.value) : value }
+      hooks[slot] = entry
+    }
+    return [hooks[slot].value, hooks[slot].set]
   }
   const memo = (factory, deps) => {
     const slot = index++, old = hooks[slot]
@@ -32,7 +37,7 @@ function appFixture() {
     useRef: initial => { const slot = index++; return hooks[slot] ?? (hooks[slot] = { current: initial }) },
     useMemo: memo, useCallback: (callback, deps) => memo(() => callback, deps),
     useEffect() {}, useLayoutEffect() {},
-    useContext: () => ({ t: key => key, lang: 'zh', setLang() {} }),
+    useContext: () => ({ t: translate, lang: 'zh', setLang() {} }),
   }
   class Gateway {
     constructor(connection, options) { this.backend = connection.backend; this.options = options; this.state = 'connecting'; gateways.push(this) }
@@ -59,6 +64,7 @@ function appFixture() {
     process, Buffer, TextEncoder, TextDecoder, setImmediate, clearImmediate,
     require: name => name === 'react' ? react : name.endsWith('/src/gateway.ts') ? { Gateway } : require(name),
     localStorage: { getItem: () => null, removeItem() {} }, navigator: { language: 'zh' },
+    document: { hasFocus: () => true },
     window: { lumi: { platform: 'darwin', getConnection: async backend => { requests.push(backend); return { kind: 'ssh', backend } } } },
   }, ['react', 'react/*', 'react-dom', 'react-dom/*', gatewayPath])
   function render() {
@@ -68,18 +74,45 @@ function appFixture() {
       if (!node || typeof node !== 'object') return
       nodes.push(node)
       for (const child of [node.props?.children].flat(Infinity)) visit(child)
+      visit(node.props?.composerSlot)
     }
     visit(App())
     return {
       sidebar: nodes.find(node => node.props?.onNewChatIn).props,
       target: nodes.find(node => node.props?.ensureMachine && 'value' in node.props)?.props,
       project: nodes.find(node => node.props?.onOpen && node.props?.onSelectMachine)?.props,
-      model: nodes.find(node => node.props?.onSwitchEffort)?.props,
+      composerSlot: nodes.find(node => node.props?.composerSlot)?.props.composerSlot,
+      composer: nodes.find(node => node.props?.onSwitchModel)?.props,
       confirm: nodes.find(node => node.props?.onConfirm)?.props,
     }
   }
-  return { render, gateways, requests, Gateway }
+  return { render, gateways, requests, Gateway, setTranslate: next => { translate = next } }
 }
+
+test('a background message delta preserves the project composer memo inputs while a draft edit updates it', async () => {
+  const app = appFixture()
+  await app.render().sidebar.onNewChatIn('local', '/work/Lumi')
+  const chat = app.gateways.find(gateway => gateway.options)
+  app.render().sidebar.onOpenProjects()
+  app.render().project.onOpen('/work/Lumi')
+  const before = app.render().composerSlot
+  chat.event({ type: 'message.delta', session_id: 'thread', payload: { text: 'background output' } })
+  const after = app.render().composerSlot
+  assert.equal(before.type.$$typeof, Symbol.for('react.memo'))
+  assert.equal(after.type, before.type)
+  for (const key of Object.keys(after.props)) assert.equal(after.props[key], before.props[key], key)
+  after.props.onChange('new draft')
+  assert.equal(app.render().composer.value, 'new draft')
+})
+
+test('the project composer updates when the translator changes without changing the draft', () => {
+  const app = appFixture()
+  app.render().sidebar.onOpenProjects()
+  app.render().project.onOpen('/work/Lumi')
+  assert.equal(app.render().composer.placeholder, 'projhome.composerPlaceholder')
+  app.setTranslate(key => `translated:${key}`)
+  assert.equal(app.render().composer.placeholder, 'translated:projhome.composerPlaceholder')
+})
 
 test('remote project plus then New Chat keeps the sidebar project, machine and connection together', async () => {
   const app = appFixture()
@@ -132,11 +165,11 @@ test('new-chat model changes use the selected machine even after visiting anothe
   app.render().sidebar.onNew()
   await tick()
   app.render().target.onChange({ backend: 'aws', path: '/work/Coo', name: 'Coo' })
-  app.render().model.onSwitch('remote-provider', 'remote-model')
+  app.render().composer.onSwitchModel('remote-provider', 'remote-model')
   await tick()
   assert.deepEqual(aws.providerCalls, [{ provider: 'remote-provider', model: 'remote-model' }])
   assert.equal(app.gateways.find(gateway => gateway.backend === 'local').providerCalls, undefined)
-  assert.equal(app.render().model.active.model, 'remote-model')
+  assert.equal(app.render().composer.activeModel.model, 'remote-model')
 })
 
 test('late model-change responses do not overwrite the newly selected machine model', async () => {
@@ -145,13 +178,13 @@ test('late model-change responses do not overwrite the newly selected machine mo
   const aws = await app.render().target.ensureMachine('aws')
   aws.setProvider = () => response.promise
   app.render().target.onChange({ backend: 'aws', path: '/work/Coo', name: 'Coo' })
-  app.render().model.onSwitch('remote-provider', 'remote-model')
+  app.render().composer.onSwitchModel('remote-provider', 'remote-model')
   app.render().target.onChange({ backend: 'local', path: '/work/Lumi', name: 'Lumi' })
-  app.render().model.onSwitch('local-provider', 'local-model')
+  app.render().composer.onSwitchModel('local-provider', 'local-model')
   await tick()
   response.resolve({ active: { provider: 'remote-provider', model: 'remote-model' } })
   await tick()
-  assert.equal(app.render().model.active.model, 'local-model')
+  assert.equal(app.render().composer.activeModel.model, 'local-model')
 })
 
 for (const operation of ['refresh', 'rename', 'default', 'remove']) {

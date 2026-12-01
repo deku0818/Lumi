@@ -62,9 +62,7 @@ type ProjectHomePageProps = {
   onToggleCron: (jobId: string, enabled: boolean) => void
 }
 
-// memo：App 是流式事件的重渲染热点，props 已在 App 侧全部稳定引用，
-// 停在项目主页时后台 token 不再引发整页 reconcile
-export const ProjectHomePage = memo(function ProjectHomePage({
+export function ProjectHomePage({
   project,
   machine,
   isDefault,
@@ -76,43 +74,6 @@ export const ProjectHomePage = memo(function ProjectHomePage({
   onOpenScheduled,
   onToggleCron,
 }: ProjectHomePageProps): JSX.Element {
-  const { t } = useI18n()
-  const [overview, setOverview] = useState<ProjectOverview | null>(null)
-  const [sheet, setSheet] = useState<Sheet | null>(null)
-  const [promptTab, setPromptTab] = useState<'SOUL' | 'AGENTS'>('SOUL')
-
-  // 概览加载：写操作、Agent 配置变更及连上 / 重连成功时重拉
-  // （断线期间进来不会定格成空卡片）；stale 判废防切换项目时旧响应倒灌
-  const [ovTick, setOvTick] = useState(0)
-  const refresh = useCallback(() => setOvTick((n) => n + 1), [])
-  useConnectedEffect(
-    machine,
-    () => {
-      let stale = false
-      let request = 0
-      const gw = api()
-      const load = () => {
-        const current = ++request
-        return gw?.projectOverview(project.path)
-          .then((ov) => {
-            if (!stale && current === request) setOverview(ov)
-          })
-          .catch(() => {})
-      }
-      load()
-      const off = gw?.onEvent(event => { if (event.type === 'agents.changed' && event.payload.project === project.path) load() })
-      return () => {
-        stale = true
-        off?.()
-      }
-    },
-    [api, project.path, ovTick],
-  )
-
-  const prompt = overview?.prompts.find((p) => p.name === promptTab)
-  const pinned = sessions.filter((s) => s.pinned)
-  const recent = sessions.filter((s) => !s.pinned)
-
   return (
     <div className="flex-1 overflow-auto [scrollbar-gutter:stable]">
       <div className="max-w-4xl mx-auto w-full px-8 pt-4 pb-12">
@@ -132,210 +93,274 @@ export const ProjectHomePage = memo(function ProjectHomePage({
             {/* 输入岛：与聊天页同一套输入栏（发送即在此项目新建会话并携带首条消息） */}
             <div className="mb-1">{composerSlot}</div>
 
-            <SectionLabel count={sessions.length}>{t('projhome.sessions')}</SectionLabel>
-            {/* 会话不撑高网格，填满右列卡片决定的剩余高度。 */}
-            <div
-              className="flex-1 min-h-0 [contain:size] overflow-y-auto overscroll-contain [scrollbar-gutter:stable] -ml-3 pl-3 pr-1.5"
-              tabIndex={0}
-              role="region"
-              aria-label={t('projhome.sessions')}
-            >
-              {pinned.length > 0 && (
-                <>
-                  <SectionLabel>{t('sidebar.pinned')}</SectionLabel>
-                  {pinned.map((s) => (
-                    <SessionRow key={s.thread_id} s={s} onOpen={onOpenSession} />
-                  ))}
-                  <SectionLabel count={recent.length}>{t('projhome.sessions')}</SectionLabel>
-                </>
-              )}
-              {recent.length === 0 ? (
-                <div className="py-6 text-xs text-muted-foreground select-none">
-                  {t('projhome.noSessions')}
-                </div>
-              ) : (
-                recent.map((s) => <SessionRow key={s.thread_id} s={s} onOpen={onOpenSession} />)
-              )}
-            </div>
+            <ProjectSessionList sessions={sessions} onOpenSession={onOpenSession} />
           </div>
 
-          {/* ══ 右列 ══ */}
-          <div className="flex flex-col gap-3.5 min-w-0">
-            {/* 提示词 */}
-            <Card
-              icon={<FileText size={13} />}
-              title={t('projhome.prompts')}
-              action={
-                <CardAction title={t('projhome.edit')} onClick={() => setSheet({ mode: 'view', kind: 'prompt', name: promptTab })}>
-                  <SquarePen size={12} />
-                </CardAction>
-              }
-            >
-              <div className="flex gap-1 mb-2">
-                {(['SOUL', 'AGENTS'] as const).map((n) => {
-                  const info = overview?.prompts.find((p) => p.name === n)
-                  return (
-                    <button
-                      key={n}
-                      onClick={() => setPromptTab(n)}
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-mono transition ${
-                        promptTab === n
-                          ? 'bg-primary/15 text-primary'
-                          : 'text-muted-foreground hover:bg-surface'
-                      } ${info?.source ? '' : 'italic opacity-60'}`}
-                    >
-                      {n}.md
-                    </button>
-                  )
-                })}
-              </div>
-              {overview && !prompt?.body.trim() ? (
-                <button
-                  onClick={() => setSheet({ mode: 'view', kind: 'prompt', name: promptTab })}
-                  className="text-left"
-                >
-                  <EmptyHint>{t('projhome.promptEmpty')}</EmptyHint>
-                </button>
-              ) : prompt?.source && (
-                <div
-                  onClick={() => setSheet({ mode: 'view', kind: 'prompt', name: promptTab })}
-                  className="text-[11.5px] leading-relaxed text-ink/85 cursor-pointer hover:text-ink whitespace-pre-wrap [overflow-wrap:anywhere]"
-                >
-                  {prompt.body.trim()}
-                </div>
-              )}
-            </Card>
-
-            {/* 记忆 */}
-            <Card icon={<Brain size={13} />} title={t('projhome.memory')} count={overview?.memory.length}>
-              {!overview?.memory.length ? (
-                <EmptyHint>{t('projhome.memoryEmpty')}</EmptyHint>
-              ) : (
-                overview.memory.map((m) => (
-                  <button
-                    key={m.name}
-                    onClick={() => setSheet({ mode: 'view', kind: 'memory', name: m.name })}
-                    className={`flex items-center gap-2 w-full text-left py-1 rounded-lg hover:bg-surface transition ${
-                      m.name === 'MEMORY.md' ? 'text-primary' : 'text-ink/85'
-                    }`}
-                  >
-                    <FileText size={11} className="shrink-0 text-muted-foreground/70" />
-                    <span className="truncate font-mono text-[11.5px]">{m.name}</span>
-                  </button>
-                ))
-              )}
-            </Card>
-
-            {/* 定时任务：机器级 cron（当前实现按机器隔离，非按项目） */}
-            <Card
-              icon={<Clock size={13} />}
-              title={t('projhome.scheduled')}
-              count={cronJobs.length}
-              action={
-                <CardAction title={t('cron.new')} onClick={() => onOpenScheduled({ create: true })}>
-                  <Plus size={12} />
-                </CardAction>
-              }
-            >
-              {cronJobs.length === 0 ? (
-                <EmptyHint>{t('projhome.scheduledEmpty')}</EmptyHint>
-              ) : (
-                cronJobs.map((j) => (
-                  <div key={j.id} className="flex items-center gap-2 py-1.5 pr-1.5 border-t border-line/40 first:border-0">
-                    <button onClick={() => onOpenScheduled({ jobId: j.id })} className="flex-1 min-w-0 text-left">
-                      <div className="text-xs truncate">{j.name}</div>
-                      <div className="text-[10.5px] text-muted-foreground truncate">
-                        {describeSchedule(j, t)}
-                      </div>
-                    </button>
-                    <Switch checked={j.enabled} onCheckedChange={(v) => onToggleCron(j.id, v)} />
-                  </div>
-                ))
-              )}
-            </Card>
-
-            {/* 技能 */}
-            <Card
-              icon={<Zap size={13} />}
-              title={t('projhome.skills')}
-              count={overview?.skills.length}
-              action={
-                <CardAction title={t('projhome.newSkill')} onClick={() => setSheet({ mode: 'create', kind: 'skill' })}>
-                  <Plus size={12} />
-                </CardAction>
-              }
-            >
-              {!overview?.skills.length ? (
-                <EmptyHint>{t('projhome.skillsEmpty')}</EmptyHint>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {overview.skills.map((s) => (
-                    <button
-                      key={s.name}
-                      title={s.description}
-                      onClick={() => setSheet({ mode: 'view', kind: 'skill', name: s.name })}
-                      className="inline-flex items-center gap-1 max-w-full [overflow-wrap:anywhere] px-2.5 py-1 rounded-full bg-surface border border-line/70 text-[11px] font-mono text-ink/85 hover:border-primary/40 transition"
-                    >
-                      {s.builtin && <Lock size={9} className="text-muted-foreground/70" />}
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            {/* 子 Agent */}
-            <Card
-              icon={<Bot size={13} />}
-              title={t('projhome.agents')}
-              count={overview?.agents.length}
-              action={
-                <ProjectAgentMenu
-                  key={`${machine}:${project.path}`}
-                  api={api}
-                  path={project.path}
-                  enabled={overview?.external_agents}
-                  onCreate={() => setSheet({ mode: 'create', kind: 'agent' })}
-                />
-              }
-            >
-              {!overview?.agents.length ? (
-                <EmptyHint>{t('projhome.agentsEmpty')}</EmptyHint>
-              ) : (
-                overview.agents.map((a) => {
-                  let Icon = a.builtin ? Lock : Bot
-                  if (a.source === 'native') Icon = a.executor === 'codex' ? Code2 : Sparkles
-                  return (
-                    <button
-                      key={a.name}
-                      onClick={() => setSheet({ mode: 'view', kind: 'agent', name: a.name })}
-                      className="flex items-start gap-2 w-full text-left py-1.5 border-t border-line/40 first:border-0"
-                    >
-                      <Icon size={11} className="shrink-0 mt-0.5 text-muted-foreground/70" />
-                      <span className="min-w-0">
-                        <span className="block text-xs font-mono truncate">{a.name}</span>
-                        <span className="block text-[10.5px] text-muted-foreground truncate">{a.description}</span>
-                      </span>
-                    </button>
-                  )
-                })
-              )}
-            </Card>
-          </div>
+          <ProjectOverviewPanel path={project.path} machine={machine} api={api} cronJobs={cronJobs}
+            onOpenScheduled={onOpenScheduled} onToggleCron={onToggleCron} />
         </div>
+      </div>
+    </div>
+  )
+}
+
+const ProjectSessionList = memo(function ProjectSessionList({
+  sessions,
+  onOpenSession,
+}: Pick<ProjectHomePageProps, 'sessions' | 'onOpenSession'>) {
+  const { t } = useI18n()
+  const pinned = sessions.filter((s) => s.pinned)
+  const recent = sessions.filter((s) => !s.pinned)
+  return (
+    <>
+      <SectionLabel count={sessions.length}>{t('projhome.sessions')}</SectionLabel>
+      {/* 会话不撑高网格，填满右列卡片决定的剩余高度。 */}
+      <div
+        className="flex-1 min-h-0 [contain:size] overflow-y-auto overscroll-contain [scrollbar-gutter:stable] -ml-3 pl-3 pr-1.5"
+        tabIndex={0}
+        role="region"
+        aria-label={t('projhome.sessions')}
+      >
+        {pinned.length > 0 && (
+          <>
+            <SectionLabel>{t('sidebar.pinned')}</SectionLabel>
+            {pinned.map((s) => (
+              <SessionRow key={s.thread_id} s={s} onOpen={onOpenSession} />
+            ))}
+            <SectionLabel count={recent.length}>{t('projhome.sessions')}</SectionLabel>
+          </>
+        )}
+        {recent.length === 0 ? (
+          <div className="py-6 text-xs text-muted-foreground select-none">
+            {t('projhome.noSessions')}
+          </div>
+        ) : (
+          recent.map((s) => <SessionRow key={s.thread_id} s={s} onOpen={onOpenSession} />)
+        )}
+      </div>
+    </>
+  )
+})
+
+const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
+  path,
+  machine,
+  api,
+  cronJobs,
+  onOpenScheduled,
+  onToggleCron,
+}: Pick<ProjectHomePageProps, 'machine' | 'api' | 'cronJobs' | 'onOpenScheduled' | 'onToggleCron'> & { path: string }) {
+  const { t } = useI18n()
+  const [overview, setOverview] = useState<ProjectOverview | null>(null)
+  const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [promptTab, setPromptTab] = useState<'SOUL' | 'AGENTS'>('SOUL')
+
+  // 概览加载：写操作、Agent 配置变更及连上 / 重连成功时重拉
+  // （断线期间进来不会定格成空卡片）；stale 判废防切换项目时旧响应倒灌
+  const [ovTick, setOvTick] = useState(0)
+  const refresh = useCallback(() => setOvTick((n) => n + 1), [])
+  useConnectedEffect(
+    machine,
+    () => {
+      let stale = false
+      let request = 0
+      const gw = api()
+      const load = () => {
+        const current = ++request
+        return gw?.projectOverview(path)
+          .then((ov) => {
+            if (!stale && current === request) setOverview(ov)
+          })
+          .catch(() => {})
+      }
+      load()
+      const off = gw?.onEvent(event => { if (event.type === 'agents.changed' && event.payload.project === path) load() })
+      return () => {
+        stale = true
+        off?.()
+      }
+    },
+    [api, path, ovTick],
+  )
+
+  const prompt = overview?.prompts.find((p) => p.name === promptTab)
+
+  return (
+    <>
+      <div className="flex flex-col gap-3.5 min-w-0">
+        {/* 提示词 */}
+        <Card
+          icon={<FileText size={13} />}
+          title={t('projhome.prompts')}
+          action={
+            <CardAction title={t('projhome.edit')} onClick={() => setSheet({ mode: 'view', kind: 'prompt', name: promptTab })}>
+              <SquarePen size={12} />
+            </CardAction>
+          }
+        >
+          <div className="flex gap-1 mb-2">
+            {(['SOUL', 'AGENTS'] as const).map((n) => {
+              const info = overview?.prompts.find((p) => p.name === n)
+              return (
+                <button
+                  key={n}
+                  onClick={() => setPromptTab(n)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-mono transition ${
+                    promptTab === n
+                      ? 'bg-primary/15 text-primary'
+                      : 'text-muted-foreground hover:bg-surface'
+                  } ${info?.source ? '' : 'italic opacity-60'}`}
+                >
+                  {n}.md
+                </button>
+              )
+            })}
+          </div>
+          {overview && !prompt?.body.trim() ? (
+            <button
+              onClick={() => setSheet({ mode: 'view', kind: 'prompt', name: promptTab })}
+              className="text-left"
+            >
+              <EmptyHint>{t('projhome.promptEmpty')}</EmptyHint>
+            </button>
+          ) : prompt?.source && (
+            <div
+              onClick={() => setSheet({ mode: 'view', kind: 'prompt', name: promptTab })}
+              className="text-[11.5px] leading-relaxed text-ink/85 cursor-pointer hover:text-ink whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {prompt.body.trim()}
+            </div>
+          )}
+        </Card>
+
+        {/* 记忆 */}
+        <Card icon={<Brain size={13} />} title={t('projhome.memory')} count={overview?.memory.length}>
+          {!overview?.memory.length ? (
+            <EmptyHint>{t('projhome.memoryEmpty')}</EmptyHint>
+          ) : (
+            overview.memory.map((m) => (
+              <button
+                key={m.name}
+                onClick={() => setSheet({ mode: 'view', kind: 'memory', name: m.name })}
+                className={`flex items-center gap-2 w-full text-left py-1 rounded-lg hover:bg-surface transition ${
+                  m.name === 'MEMORY.md' ? 'text-primary' : 'text-ink/85'
+                }`}
+              >
+                <FileText size={11} className="shrink-0 text-muted-foreground/70" />
+                <span className="truncate font-mono text-[11.5px]">{m.name}</span>
+              </button>
+            ))
+          )}
+        </Card>
+
+        {/* 定时任务：机器级 cron（当前实现按机器隔离，非按项目） */}
+        <Card
+          icon={<Clock size={13} />}
+          title={t('projhome.scheduled')}
+          count={cronJobs.length}
+          action={
+            <CardAction title={t('cron.new')} onClick={() => onOpenScheduled({ create: true })}>
+              <Plus size={12} />
+            </CardAction>
+          }
+        >
+          {cronJobs.length === 0 ? (
+            <EmptyHint>{t('projhome.scheduledEmpty')}</EmptyHint>
+          ) : (
+            cronJobs.map((j) => (
+              <div key={j.id} className="flex items-center gap-2 py-1.5 pr-1.5 border-t border-line/40 first:border-0">
+                <button onClick={() => onOpenScheduled({ jobId: j.id })} className="flex-1 min-w-0 text-left">
+                  <div className="text-xs truncate">{j.name}</div>
+                  <div className="text-[10.5px] text-muted-foreground truncate">
+                    {describeSchedule(j, t)}
+                  </div>
+                </button>
+                <Switch checked={j.enabled} onCheckedChange={(v) => onToggleCron(j.id, v)} />
+              </div>
+            ))
+          )}
+        </Card>
+
+        {/* 技能 */}
+        <Card
+          icon={<Zap size={13} />}
+          title={t('projhome.skills')}
+          count={overview?.skills.length}
+          action={
+            <CardAction title={t('projhome.newSkill')} onClick={() => setSheet({ mode: 'create', kind: 'skill' })}>
+              <Plus size={12} />
+            </CardAction>
+          }
+        >
+          {!overview?.skills.length ? (
+            <EmptyHint>{t('projhome.skillsEmpty')}</EmptyHint>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {overview.skills.map((s) => (
+                <button
+                  key={s.name}
+                  title={s.description}
+                  onClick={() => setSheet({ mode: 'view', kind: 'skill', name: s.name })}
+                  className="inline-flex items-center gap-1 max-w-full [overflow-wrap:anywhere] px-2.5 py-1 rounded-full bg-surface border border-line/70 text-[11px] font-mono text-ink/85 hover:border-primary/40 transition"
+                >
+                  {s.builtin && <Lock size={9} className="text-muted-foreground/70" />}
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {/* 子 Agent */}
+        <Card
+          icon={<Bot size={13} />}
+          title={t('projhome.agents')}
+          count={overview?.agents.length}
+          action={
+            <ProjectAgentMenu
+              key={`${machine}:${path}`}
+              api={api}
+              path={path}
+              enabled={overview?.external_agents}
+              onCreate={() => setSheet({ mode: 'create', kind: 'agent' })}
+            />
+          }
+        >
+          {!overview?.agents.length ? (
+            <EmptyHint>{t('projhome.agentsEmpty')}</EmptyHint>
+          ) : (
+            overview.agents.map((a) => {
+              let Icon = a.builtin ? Lock : Bot
+              if (a.source === 'native') Icon = a.executor === 'codex' ? Code2 : Sparkles
+              return (
+                <button
+                  key={a.name}
+                  onClick={() => setSheet({ mode: 'view', kind: 'agent', name: a.name })}
+                  className="flex items-start gap-2 w-full text-left py-1.5 border-t border-line/40 first:border-0"
+                >
+                  <Icon size={11} className="shrink-0 mt-0.5 text-muted-foreground/70" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-mono truncate">{a.name}</span>
+                    <span className="block text-[10.5px] text-muted-foreground truncate">{a.description}</span>
+                  </span>
+                </button>
+              )
+            })
+          )}
+        </Card>
       </div>
 
       {sheet && (
         <ResourceSheet
           api={api}
-          path={project.path}
+          path={path}
           sheet={sheet}
           onClose={() => setSheet(null)}
           onChanged={refresh}
           onSwitch={setSheet}
         />
       )}
-    </div>
+    </>
   )
 })
 

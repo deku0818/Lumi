@@ -33,7 +33,7 @@ export function useMinutesAuth(
   useEffect(() => {
     setState({ phase: 'idle' })
     return release
-  }, [gw, config.app_id, config.cli_profile]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gw, config.app_id, config.cli_profile])
 
   useEffect(() => {
     if (state.phase !== 'waiting') return
@@ -48,7 +48,7 @@ export function useMinutesAuth(
     update()
     const timer = setInterval(update, 1000)
     return () => clearInterval(timer)
-  }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state])
 
   const start = async (allowUserIdentity: boolean) => {
     if (!gw) return

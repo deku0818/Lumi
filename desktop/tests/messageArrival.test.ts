@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { sessionKey } from '../src/lib/utils.ts'
 import { addPending, emptySession, hydrateHistory, reduceEvent, userBubble } from '../src/sessionReducer.ts'
 
+const key = sessionKey('local', 'chat')
 const model = { provider: 'test', model: 'test' }
 
 test('server anchoring keeps the optimistic message entrance identity and original state intact', () => {
   const message = userBubble('新消息')
   const original = emptySession([message])
-  const state = reduceEvent({ chat: original }, 'chat', {
+  const state = reduceEvent({ [key]: original }, key, {
     type: 'turn.start', payload: { message_id: 'server-message' },
-  }, model).chat
+  }, model)[key]
   const anchored = state.items[0]
   assert.equal(anchored.kind, 'user')
   if (anchored.kind !== 'user') return
@@ -30,14 +32,14 @@ test('history hydration never restores entrance animations or streaming flags', 
 })
 
 test('the first assistant delta has an entrance identity that survives further streaming', () => {
-  const first = reduceEvent({ chat: emptySession() }, 'chat', {
+  const first = reduceEvent({ [key]: emptySession() }, key, {
     type: 'message.delta', payload: { text: '第一段' },
   }, model)
-  const second = reduceEvent(first, 'chat', {
+  const second = reduceEvent(first, key, {
     type: 'message.delta', payload: { text: '后续内容' },
   }, model)
-  const a = first.chat.items[0]
-  const b = second.chat.items[0]
+  const a = first[key].items[0]
+  const b = second[key].items[0]
   assert.ok(a.kind === 'assistant' && b.kind === 'assistant')
   assert.ok(a.arrival)
   assert.equal(a.arrival, b.arrival)
@@ -46,9 +48,9 @@ test('the first assistant delta has an entrance identity that survives further s
 test('pending interjection injection preserves its entrance identity and landing feedback', () => {
   const message = { ...userBubble('补充要求'), messageId: 'pending-message' }
   const pending = addPending(emptySession(), message)
-  const state = reduceEvent({ chat: pending }, 'chat', {
+  const state = reduceEvent({ [key]: pending }, key, {
     type: 'message.injected', payload: { message_ids: ['pending-message'] },
-  }, model).chat
+  }, model)[key]
   assert.equal(state.pending.length, 0)
   const injected = state.items[0]
   assert.equal(injected.kind, 'user')

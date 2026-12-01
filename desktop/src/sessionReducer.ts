@@ -1,5 +1,6 @@
 // 会话状态与事件归约。store = { [sessionKey]: SessionState }，多会话并发：A 在跑时可切到 B，
 // 互不影响。本文件只有纯函数——系统通知 / toast 等副作用在 hooks/useEventNotifications。
+import type { SessionKey, SessionTable } from './lib/utils.ts'
 import type { CtxUsage } from './components/ContextMeter.tsx'
 import type {
   ActiveModel,
@@ -60,7 +61,7 @@ export type SessionState = {
   // 不误伤同一轮里更早迭代（已落库）的助手文字。message.start 每次调用都刷新。
   streamMark?: number
 }
-type Store = Record<string, SessionState>
+export type SessionStore = SessionTable<SessionState>
 
 export const emptySession = (items: Item[] = []): SessionState => ({
   items,
@@ -423,7 +424,7 @@ export const sessionModelPatch = (m: SessionModelWire): Partial<SessionState> =>
 // 按会话归位的流式事件（gateway.ready / 进程级广播不到这里）。
 // 子代理的逐字流（正文/思考）不进 UI——只把子工具调用与 token 用量归属到父 agent 卡片
 // （applyChildEvent）。中断类（审批/澄清/计划）即便带 parent_run_id 也照常往下走，仍需用户处理。
-export function reduceEvent(store: Store, sid: string, ev: WireEvent, defaultModel: ActiveModel): Store {
+export function reduceEvent(store: SessionStore, sid: SessionKey, ev: WireEvent, defaultModel: ActiveModel): SessionStore {
   const s = store[sid]
   if (!s) return store
   const { type, payload } = ev

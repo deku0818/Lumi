@@ -58,7 +58,10 @@ export const fmtSize = (n?: number) => {
 const KEY_SEP = '\u0000'
 // backend id 归一：空/缺省即本地。会话、cron、bg 任务都用它认「哪台机器」，默认值收敛在这一处。
 export const beOf = (x: { backend?: string | null }) => x.backend || 'local'
-export const sessionKey = (backend: string, threadId: string) => `${backend}${KEY_SEP}${threadId}`
+export type SessionKey = `${string}${typeof KEY_SEP}${string}`
+export type SessionTable<T> = Record<SessionKey, T> & { ''?: never }
+export const sessionKeys = <T>(table: SessionTable<T>): SessionKey[] => Object.keys(table) as SessionKey[]
+export const sessionKey = (backend: string, threadId: string): SessionKey => `${backend}${KEY_SEP}${threadId}`
 // 从复合 key 取回裸 thread_id（空串 / 无分隔符时原样返回）。
 export const keyThread = (key: string) => key.slice(key.indexOf(KEY_SEP) + 1)
 // 从复合 key 取回 backend id（无分隔符 / 空串时返回空串）。

@@ -16,6 +16,24 @@ import { DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuSeparator
 import { MenuSearch } from './ui/menu-search.tsx'
 
 type Connect = (backend: string) => Promise<Gateway>
+type Directory = { backend: string; gateway: Gateway }
+type DirectoryResult = Directory | { error: string }
+type DirectoryRequest = Promise<DirectoryResult>
+type DirectoryState = { request: DirectoryRequest } | DirectoryResult
+type ProjectCreation = {
+  mode: 'local' | 'remote'
+  backend?: string
+  directoryRequest?: DirectoryRequest
+}
+
+async function requestDirectory(ensureMachine: Connect, backend: string): DirectoryRequest {
+  try {
+    return { backend, gateway: await ensureMachine(backend) }
+  } catch (error) {
+    return { error: errorMessage(error) }
+  }
+}
+
 type NewChatTargetProps = {
   value: ProjectTarget | null
   onChange: (target: ProjectTarget) => void
@@ -30,9 +48,7 @@ export function NewChatTarget({ value, onChange, ensureMachine }: NewChatTargetP
   const [search, setSearch] = useState('')
   const [machineSearch, setMachineSearch] = useState('')
   const [editingHost, setEditingHost] = useState<BackendRemote | null | undefined>()
-  const [creating, setCreating] = useState<'local' | 'remote' | null>(null)
-  const [createBackend, setCreateBackend] = useState<string | undefined>()
-  const [autoBrowse, setAutoBrowse] = useState(false)
+  const [creating, setCreating] = useState<ProjectCreation | null>(null)
   const [revision, setRevision] = useState(0)
   const choice = useRef(0)
   const projectSearch = useRef<HTMLInputElement>(null)
@@ -87,12 +103,7 @@ export function NewChatTarget({ value, onChange, ensureMachine }: NewChatTargetP
     } catch (e) { if (seq === choice.current) toast.error(errorMessage(e)) }
   }
   function create(mode: 'local' | 'remote'): void {
-    setAutoBrowse(false)
-    let targetBackend: string | undefined = backend
-    if (mode === 'local') targetBackend = 'local'
-    else if (backend === 'local') targetBackend = undefined
-    setCreateBackend(targetBackend)
-    setCreating(mode)
+    setCreating({ mode, backend: mode === 'local' ? 'local' : backend === 'local' ? undefined : backend })
   }
   function searchKey(e: KeyboardEvent<HTMLInputElement>): void {
     if (e.key === 'ArrowDown') {
@@ -131,50 +142,52 @@ export function NewChatTarget({ value, onChange, ensureMachine }: NewChatTargetP
       }}><Settings2 size={14} /></Button>
     </div>
     {editingHost !== undefined && <SshHostForm initial={editingHost ?? undefined} continueLabel={t('ssh.chooseProjectFolder')} onClose={() => setEditingHost(undefined)} onConnected={machine => {
-      setEditingHost(undefined); setCreateBackend(machine.id); setAutoBrowse(true); setCreating('remote')
+      setEditingHost(undefined)
+      setCreating({ mode: 'remote', backend: machine.id, directoryRequest: requestDirectory(ensureMachine, machine.id) })
     }} />}
-    {creating && <ProjectCreateDialog mode={creating} initialBackend={createBackend} autoBrowse={autoBrowse} ensureMachine={ensureMachine}
+    {creating && <ProjectCreateDialog creation={creating} ensureMachine={ensureMachine}
       onClose={() => setCreating(null)} onCreated={target => { setCreating(null); setRevision(current => current + 1); onChange(target) }} />}
   </>
 }
 
 type ProjectCreateDialogProps = {
-  mode: 'local' | 'remote'
-  initialBackend?: string
-  autoBrowse?: boolean
+  creation: ProjectCreation
   ensureMachine: Connect
   onCreated: (target: ProjectTarget) => void
   onClose: () => void
 }
 
-export function ProjectCreateDialog({ mode, initialBackend, autoBrowse = false, ensureMachine, onCreated, onClose }: ProjectCreateDialogProps): JSX.Element {
+function ProjectCreateDialog({ creation, ensureMachine, onCreated, onClose }: ProjectCreateDialogProps): JSX.Element {
   const { t } = useI18n()
   const machines = useMachines()
-  const [backend, setBackend] = useState(initialBackend || (mode === 'local' ? 'local' : machines.find(machine => machine.id !== 'local')?.id || ''))
+  const [backend, setBackend] = useState(() => creation.backend || (creation.mode === 'local' ? 'local' : machines.find(machine => machine.id !== 'local')?.id || ''))
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
-  const [gateway, setGateway] = useState<Gateway>()
-  const [browse, setBrowse] = useState(false)
+  const [directory, setDirectory] = useState<DirectoryState | undefined>(
+    () => creation.directoryRequest ? { request: creation.directoryRequest } : undefined,
+  )
   const [sshDraft, setSshDraft] = useState<BackendRemote | null | undefined>()
   const [hosts, setHosts] = useState<{ alias: string }[]>([])
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const directoryRequest = directory && 'request' in directory ? directory.request : undefined
+  const message = directory && 'error' in directory ? directory.error : error
+  const busy = saving || !!directoryRequest
   useEffect(() => { void window.lumi.ssh.hosts().then(setHosts).catch(() => {}) }, [])
 
-  async function openDirectory(machine: string, clearError = false): Promise<void> {
-    setBusy(true)
+  useEffect(() => {
+    if (!directoryRequest) return
+    void directoryRequest.then(result => {
+      setDirectory(current => current && 'request' in current && current.request === directoryRequest ? result : current)
+    })
+  }, [directoryRequest])
+
+  function openDirectory(machine: string, clearError = false): void {
     if (clearError) setError('')
-    try {
-      setGateway(await ensureMachine(machine))
-      setBrowse(true)
-    } catch (error) {
-      setError(errorMessage(error))
-    } finally {
-      setBusy(false)
-    }
+    setDirectory({ request: requestDirectory(ensureMachine, machine) })
   }
 
-  async function chooseDirectory(): Promise<void> {
+  function chooseDirectory(): void {
     if (!backend) {
       setSshDraft(null)
       return
@@ -183,36 +196,38 @@ export function ProjectCreateDialog({ mode, initialBackend, autoBrowse = false, 
       setSshDraft({ id: '', name: backend.slice(4), host: backend.slice(4) })
       return
     }
-    await openDirectory(backend, true)
+    openDirectory(backend, true)
   }
-  useEffect(() => { if (autoBrowse && initialBackend) void chooseDirectory() }, [])
   async function create(): Promise<void> {
-    setBusy(true); setError('')
+    setDirectory(undefined)
+    setSaving(true); setError('')
     try {
       const gw = await ensureMachine(backend)
       const projectName = name.trim() || basename(path)
       await gw.addProject(path, projectName)
       onCreated({ backend, path, name: projectName })
     } catch (e) { setError(errorMessage(e)) }
-    finally { setBusy(false) }
+    finally { setSaving(false) }
   }
   if (sshDraft !== undefined) return <SshHostForm initial={sshDraft ?? undefined} onClose={() => setSshDraft(undefined)} onConnected={machine => {
     setBackend(machine.id); setSshDraft(undefined)
-    void openDirectory(machine.id)
+    openDirectory(machine.id)
   }} />
-  if (browse) return <DirBrowser gw={gateway} machine={backend} onPick={value => { setPath(value); setBrowse(false) }} onCancel={() => setBrowse(false)} />
+  if (directory && 'gateway' in directory) return <DirBrowser gw={directory.gateway} machine={directory.backend} onPick={value => {
+    setBackend(directory.backend); setPath(value); setDirectory(undefined)
+  }} onCancel={() => setDirectory(undefined)} />
   return <FormModal title={t('ssh.createProject')} onClose={onClose} className="lumi-dialog sm:max-w-[470px]"
     footer={<><div className="flex-1" /><Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button><Button disabled={!path || busy} onClick={() => void create()}>{t('ssh.createProject')}</Button></>}>
     <div className="space-y-4">
       <Field label={t('ssh.projectName')}><TextInput value={name} onChange={e => setName(e.target.value)} /></Field>
-      <Field label={t('ssh.machine')}><NativeSelect value={backend} aria-label={t('ssh.machine')} onChange={e => { setBackend(e.target.value); setPath('') }} className="bg-canvas border-line text-xs">
+      <Field label={t('ssh.machine')}><NativeSelect value={backend} aria-label={t('ssh.machine')} onChange={e => { setDirectory(undefined); setBackend(e.target.value); setPath('') }} className="bg-canvas border-line text-xs">
         <option value="">{t('ssh.selectMachine')}</option>
         {machines.map(machine => <option key={machine.id} value={machine.id}>{machine.name}</option>)}
         {!!hosts.length && <optgroup label="SSH config">{hosts.map(host => <option key={host.alias} value={'ssh:' + host.alias}>{host.alias}</option>)}</optgroup>}
       </NativeSelect></Field>
-      <Field label={t('directory.projectFolder')}><button className="project-folder-card" disabled={busy} onClick={() => void chooseDirectory()}><Folder size={25} /><span><strong>{path ? basename(path) : t('ssh.chooseFolder')}</strong><small>{path || t('ssh.chooseFolderHint')}</small></span>{busy ? <span className="lumi-orb lumi-orb-sm" /> : <ChevronRight size={14} />}</button></Field>
+      <Field label={t('directory.projectFolder')}><button className="project-folder-card" disabled={busy} onClick={chooseDirectory}><Folder size={25} /><span><strong>{path ? basename(path) : t('ssh.chooseFolder')}</strong><small>{path || t('ssh.chooseFolderHint')}</small></span>{busy ? <span className="lumi-orb lumi-orb-sm" /> : <ChevronRight size={14} />}</button></Field>
       <Button variant="ghost" onClick={() => setSshDraft(null)}><Plus />{t('ssh.add')}</Button>
-      {error && <p role="alert" className="text-xs text-error">{error}</p>}
+      {message && <p role="alert" className="text-xs text-error">{message}</p>}
     </div>
   </FormModal>
 }

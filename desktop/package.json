@@ -9,7 +9,9 @@
     "build": "tsc && vite build",
     "start": "electron .",
     "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder --publish never"
+    "dist": "npm run build && electron-builder --publish never",
+    "lint": "node lint/check.mjs && depcruise src",
+    "test": "node --test tests/*.test.cjs tests/*.test.ts"
   },
   "build": {
     "appId": "com.lumi.desktop",
@@ -77,16 +79,21 @@
     "electron-updater": "^6.8.9"
   },
   "devDependencies": {
+    "@eslint-community/eslint-utils": "^4.10.1",
     "@tailwindcss/vite": "^4.0.0",
     "@types/js-yaml": "^4.0.9",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@typescript-eslint/parser": "^8.73.0",
     "@vitejs/plugin-react": "^4.3.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "concurrently": "^9.0.0",
+    "dependency-cruiser": "^17.4.3",
     "electron": "^43.1.0",
     "electron-builder": "^26.15.3",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "js-yaml": "^4.3.2",
     "lucide-react": "^1.17.0",
     "radix-ui": "^1.5.0",

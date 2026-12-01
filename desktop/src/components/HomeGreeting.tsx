@@ -6,7 +6,7 @@ const PHRASE_KEYS = ['ssh.welcome', 'home.greeting.idea', 'home.greeting.thought
 
 export function HomeGreeting({ paused }: { paused: boolean }): JSX.Element {
   const { lang, t } = useI18n()
-  const phrases = useMemo(() => PHRASE_KEYS.map(key => t(key)), [lang])
+  const phrases = useMemo(() => PHRASE_KEYS.map(key => t(key)), [t])
   return <TypewriterGreeting key={lang} phrases={phrases} typingMs={lang === 'zh' ? 90 : 50} paused={paused} />
 }
 

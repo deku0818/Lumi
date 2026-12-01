@@ -7,6 +7,7 @@ import { errorMessage } from '../lib/utils.ts'
 import { useLatest } from './useLatest.ts'
 
 const emptyDetail = { ...emptySubagentTimeline, cursor: 0, nativeId: null as string | null, loading: false, error: '' }
+const EMPTY_AGENTS: SubagentSummary[] = []
 
 export function useSubagents(gateway: Gateway | undefined, owner: string, parentId: string, enabled: boolean, visible: boolean) {
   const [list, setList] = useState({ owner: '', agents: [] as SubagentSummary[], error: '' })
@@ -18,7 +19,7 @@ export function useSubagents(gateway: Gateway | undefined, owner: string, parent
   const positions = useRef(new Map<string, SubagentViewState>())
   const selectedId = selection.owner === owner ? selection.id : null
   const expanded = !!selectedId && selection.expanded
-  const agents = list.owner === owner ? list.agents : []
+  const agents = list.owner === owner ? list.agents : EMPTY_AGENTS
   const details = feeds.owner === owner ? feeds.entries : {}
   const positionKey = `${owner}\0${selectedId}`
   if (!positions.current.has(positionKey)) positions.current.set(positionKey, { top: 0, pinned: true })
@@ -95,7 +96,7 @@ export function useSubagents(gateway: Gateway | undefined, owner: string, parent
       })
       observers.current.set(id, observer)
     }
-  }, [gateway, owner, enabled, visible, expanded, selectedId, agents])
+  }, [gateway, owner, enabled, visible, expanded, selectedId, agents, cached])
 
   const select = useCallback((id: string) => setSelection(old => ({ owner, id, expanded: old.owner === owner && old.expanded })), [owner])
   const close = useCallback(() => setSelection({ owner, id: null, expanded: false }), [owner])

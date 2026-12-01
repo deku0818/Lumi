@@ -9,14 +9,10 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  FileText,
   ChevronDown,
   SquarePen,
   RotateCcw,
-  Square,
-  Plus,
   Send,
-  X,
   PanelLeft,
 } from 'lucide-react'
 import { getControlConnection, openChatConnection, restoreMachineConnections } from './gatewayConnections.ts'
@@ -26,13 +22,12 @@ import {
   addPending,
   dropPending,
   hydrateHistory,
-  nid,
   prependHistory,
   reduceEvent,
   sessionModelPatch,
   userBubble,
   type PendingItem,
-  type SessionState,
+  type SessionStore,
 } from './sessionReducer.ts'
 import { useLatest } from './hooks/useLatest'
 import { errorMessage } from '@/lib/utils'
@@ -44,6 +39,7 @@ import { SshPrompts } from './components/SshPrompts'
 import { watchSshStatuses } from './lib/sshStatus'
 import type {
   ActiveModel,
+  ApprovalDecision,
   Artifact,
   AttachedFile,
   BgTask,
@@ -60,6 +56,7 @@ import type {
   Project,
   ProjectTarget,
   ProviderProfile,
+  ResumeValue,
   SessionMeta,
   SessionModelWire,
   SlashCommand,
@@ -68,7 +65,7 @@ import type {
   WireEvent,
 } from './types.ts'
 import { EMPTY_BG_OUTPUT } from './types'
-import { ApprovalDialog, type Decision } from './components/ApprovalDialog'
+import { ApprovalDialog } from './components/ApprovalDialog'
 import { ClarifyDialog, ASK_CANCELLED } from './components/ClarifyDialog'
 import { Sidebar } from './components/Sidebar'
 import { MachineIcon, MachinesProvider } from './components/MachineTabs'
@@ -85,22 +82,19 @@ import { useSubagents } from './hooks/useSubagents'
 import { ResizeHandle, usePersistedFlag, useResizableWidth } from './components/ResizeHandle'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { SettingsDialog } from './components/SettingsDialog'
-import { ModelPicker } from './components/ModelPicker'
-import { ApprovalModePicker } from './components/ApprovalModePicker'
 import { ContextMeter } from './components/ContextMeter'
 import { ProjectHomePage } from './components/ProjectHomePage'
 import { ProjectsPage } from './components/ProjectsPage'
 import { DirBrowser } from './components/DirBrowser'
-import { CommandMenu } from './components/CommandMenu'
-import { Composer } from './components/Composer'
+import { MessageComposer } from './components/MessageComposer'
 import { AppTitleBar } from './components/AppTitleBar'
 import { StatusIndicator } from './components/chat/ItemView'
 import { CopyButton, EditBubble, ForkButton, HoverActions, IconAction } from './components/chat/MessageActions.tsx'
 import { ChatContent, ChatSegment } from './components/chat/ChatContent'
 import { groupItems, segKey } from './lib/chatSegments'
 import { toast } from './components/Toast'
-import { isCommandMode, parseCommand, matchCommands } from './slash'
-import { clip, basename, botOfThread, machineColor, machineName, sessionKey, keyThread, keyBackend, beOf, FLOAT_GAP } from '@/lib/utils'
+import { parseCommand } from './slash'
+import { clip, basename, botOfThread, sessionKey, sessionKeys, type SessionKey, type SessionTable, keyThread, keyBackend, beOf, FLOAT_GAP } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useTheme } from './theme'
 import { useUiFont } from './font'
@@ -108,6 +102,7 @@ import { defaultProjectTarget } from './lib/projects'
 import { useI18n } from './i18n'
 
 type AssistantItem = Extract<Item, { kind: 'assistant' }>
+const EMPTY_ITEMS: Item[] = []
 
 const replaceBackendTasks = (prev: BgTask[], backend: string, tasks: BgTask[]): BgTask[] => {
   const mine = prev.filter((t) => beOf(t) === backend)
@@ -128,8 +123,8 @@ const PROCESS_EVENTS = new Set(['cron.result', 'cron.running', 'cron.jobs', 'bg_
 
 
 export default function App() {
-  const [store, setStore] = useState<Record<string, SessionState>>({})
-  const [active, setActive] = useState('')
+  const [store, setStore] = useState<SessionStore>({})
+  const [active, setActive] = useState<SessionKey | ''>('')
   const [conn, setConn] = useState<ConnState>('connecting')
   // 进程级工作目录 = 当前项目（gateway.ready 下发；切项目对整个 app 生效）
   const [workspaceDir, setWorkspaceDir] = useState('')
@@ -149,8 +144,7 @@ export default function App() {
   const newTargetRevision = useRef(0)
   const [input, setInput] = useState('')
   const [commands, setCommands] = useState<SlashCommand[]>([])
-  const [cmdSel, setCmdSel] = useState(0)
-  const [cmdDismissed, setCmdDismissed] = useState(false)
+  const [commandIndex, setCommandIndex] = useState<number | null>(0)
   const [sessions, setSessions] = useState<SessionMeta[]>([])
   // 各机器 list_sessions 是否成功返回过：成功前该机器的空列表显示「连接中」而非
   // 「暂无会话」——ready 时的首拉可能遇瞬时抖动（重连中 / 服务端尚未就绪），
@@ -227,6 +221,7 @@ export default function App() {
   let homeTarget: { backend: string; path: string } | null = null
   if (view === 'project') homeTarget = projectHome
   else if (view === 'newchat') homeTarget = newTarget
+  const projectMode = view === 'project' || view === 'newchat'
   const pickerBackend = homeTarget ? homeTarget.backend : activeBackend
   const pickerRef = useLatest(pickerBackend)
   const cmdTargetRef = useLatest(homeTarget ? sessionKey(homeTarget.backend, homeTarget.path) : active)
@@ -249,9 +244,9 @@ export default function App() {
   const activeCronJobRef = useLatest(activeCronJob)
   // cron 事件经 DesktopDelivery 广播到每条 WS 连接，多会话时同一结果会收到多次，按 key 去重
   const seenCronRef = useRef(new Set<string>())
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const connsRef = useRef<Record<string, Gateway>>({})
+  const connsRef = useRef<SessionTable<Gateway>>({})
   const subagents = useSubagents(connsRef.current[active], active, keyThread(active), view === 'chat' || view === 'cronjob', railOpen && !(preview.owner === active && preview.expanded))
+  const { close: closeSubagent, select: selectSubagent, expanded: isSubagentExpanded, toggleExpanded: toggleSubagent } = subagents
   const activeRef = useLatest(active)
   // activate 调用序号：判废晚到的建连结果（openConnection 悬置期间用户切走后不回拽）
   const activationSeqRef = useRef(0)
@@ -273,10 +268,10 @@ export default function App() {
     [remoteBackend, activeGw],
   )
   const openPreview = useCallback(function openPreview(file: Artifact): void {
-    subagents.close()
+    closeSubagent()
     dispatchPreview({ type: 'open', owner: activeRef.current, file })
     if (!railOpen) toggleRail()
-  }, [railOpen, toggleRail, subagents.close])
+  }, [railOpen, toggleRail, closeSubagent, activeRef])
   const closeAllPreviews = useCallback(function closeAllPreviews(): void {
     dispatchPreview({ type: 'close-all' })
   }, [])
@@ -297,9 +292,8 @@ export default function App() {
     openPreview({ ...file, kind: 'image' })
   }, [openPreview])
   const cronJobsRef = useLatest(cronJobs)
-  const refreshCronJobsRef = useRef<((only?: string) => void) | null>(null) // handleEvent 经此按机器刷新
   const scrollRef = useRef<HTMLDivElement>(null)
-  const historyScrollRef = useRef<{ sid: string; anchor: HistoryScrollAnchor } | null>(null)
+  const historyScrollRef = useRef<{ sid: SessionKey; anchor: HistoryScrollAnchor } | null>(null)
   const historyRequests = useRef(new Set<string>())
   const loadOlderRef = useRef<() => void>(() => {})
   // 聊天流「粘底」：贴底时才跟随流式输出，用户上滚即放手（不再抢界面）。
@@ -308,9 +302,8 @@ export default function App() {
   const [showJump, setShowJump] = useState(false)
   const lastActiveRef = useRef(active) // 与当前 active 不同即说明刚切了会话
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  // handleEvent 是 []-依赖的稳定回调，通过 ref 读取最新的 store / 通知开关 / 翻译
+  // 连接事件通过 ref 读取最新的会话状态、通知设置和翻译。
   const storeRef = useLatest(store)
-  // 供 handleEvent（[]-依赖的稳定回调）在 turn.start 固化会话模型时读取
   const defaultModelRef = useLatest(defaultModel)
   const notifyRef = useLatest(notify)
   const tRef = useLatest(t)
@@ -334,7 +327,7 @@ export default function App() {
 
   // 当前活动会话的派生视图
   const cur = store[active]
-  const items = cur?.items ?? []
+  const items = cur?.items ?? EMPTY_ITEMS
   const pending = cur?.pending ?? []
   const running = cur?.running ?? false
   const runStart = cur?.runStart
@@ -372,7 +365,7 @@ export default function App() {
   const activityRef = useRef<Record<string, 'running' | 'attention'>>({})
   const activity = useMemo(() => {
     const m: Record<string, 'running' | 'attention'> = {}
-    for (const tid in store) {
+    for (const tid of sessionKeys(store)) {
       const s = store[tid]
       if (s.approval.length || s.clarify.length) m[tid] = 'attention'
       else if (s.running) m[tid] = 'running'
@@ -385,6 +378,30 @@ export default function App() {
     activityRef.current = m
     return m
   }, [store])
+
+  // 跨机器 fan-out 定时任务：每台机器各拉一次 list_cron_jobs，打机器标记后合并。
+  // 传 only 时只刷该机器（cron.jobs 事件带来源机器 → 别把其他机器也白拉一遍），
+  // 合并时保留其他机器上一轮的段。
+  const refreshCronJobs = useCallback((only?: string) => {
+    const conns = Object.entries(controlConns.current).filter(([b]) => !only || b === only)
+    if (!conns.length) return
+    void Promise.all(
+      conns.map(async ([backend, gw]) => {
+        try {
+          const r = await gw.listCronJobs()
+          return { jobs: r.jobs.map((j) => ({ ...j, backend })), ok: true }
+        } catch {
+          // 抖动：保留该机器上一轮的任务，别让它从列表消失
+          return { jobs: cronJobsRef.current.filter((j) => beOf(j) === backend), ok: false }
+        }
+      }),
+    ).then((results) => {
+      const fetched = results.flatMap((r) => r.jobs)
+      setCronJobs((prev) =>
+        only ? [...prev.filter((j) => beOf(j) !== only), ...fetched] : fetched,
+      )
+    })
+  }, [cronJobsRef])
 
   // 按 session_id 路由事件到对应会话（后台会话的事件也能正确归位）。
   // gateway.ready 不会到达这里——openConnection 的 onEvent 已拦截处理。
@@ -415,7 +432,7 @@ export default function App() {
       const now = Date.now()
       if (now - (cronRefreshAtRef.current.get(backend) ?? 0) >= 200) {
         cronRefreshAtRef.current.set(backend, now)
-        refreshCronJobsRef.current?.(backend)
+        refreshCronJobs(backend)
       }
       return
     }
@@ -458,7 +475,7 @@ export default function App() {
       }
       // 未读不在此累积：重拉来源机器的任务列表即带回最新 run_threads，角标随之派生；
       // cronVersion 驱动 CronPage 重拉执行记录
-      refreshCronJobsRef.current?.(backend)
+      refreshCronJobs(backend)
       setCronVersion((v) => v + 1)
       const viewingThisJob =
         viewRef.current === 'cronjob' && activeCronJobRef.current === payload.job_id
@@ -519,17 +536,23 @@ export default function App() {
     }
     // 事件 → 会话状态的纯归约（见 sessionReducer.reduceEvent）；此处只负责喂进去。
     setStore((store) => reduceEvent(store, sid, ev, defaultModelRef.current))
+  }, [activeCronJobRef, activeRef, defaultModelRef, notifyRef, refreshCronJobs, storeRef, tRef, viewRef, workspaceDirRef])
+
+  // 把后端下发的会话模型落到该会话（switch_session / set_session_model 共用）；
+  // 「只存已固化的」这条语义归 sessionModelPatch（见 sessionReducer）。
+  const applySessionModel = useCallback((key: SessionKey, m: SessionModelWire) => {
+    setStore((s) => (s[key] ? { ...s, [key]: { ...s[key], ...sessionModelPatch(m) } } : s))
   }, [])
 
   // 为某会话建立一条独立 WS 连接（每会话一条，互不阻塞）。targetThread=null 为新会话。
   const openConnection = useCallback(
-    (targetThread: string | null, targetWorkspace = '', backendId = 'local'): Promise<string> =>
+    (targetThread: string | null, targetWorkspace = '', backendId = 'local'): Promise<SessionKey> =>
       openChatConnection(targetThread, targetWorkspace, backendId, {
-        getSession: key => storeRef.current[key],
+        getHistoryRevision: key => storeRef.current[key]?.historyRevision ?? 0,
         connsRef, activeRef, setStore, setConn, setWorkspaceDir, applySessionModel, handleEvent,
         onTasks: (backend, tasks) => setBgTasks(prev => replaceBackendTasks(prev, backend, tasks)),
       }),
-    [handleEvent],
+    [activeRef, applySessionModel, handleEvent, storeRef],
   )
 
   // 贴底状态的唯一写入点：pinnedRef 供 layout effect / handler 同步读，showJump 是其渲染镜像，
@@ -602,28 +625,28 @@ export default function App() {
       ts.map((x) => (x.task_id === taskId && beOf(x) === be ? { ...x, status: 'failed' as const } : x)),
     )
     void connsRef.current[activeRef.current]?.stopBgTask(taskId).catch(() => {})
-  }, [])
+  }, [activeRef])
 
   // 卡片输出预览：同样必须走本会话的连接（后端按 thread_id 校验归属）。
   // truncated/size 一并交给卡片——只回末 8KB，不标出来会被当成完整输出
   const readBgTaskOutput = useCallback(
     async (taskId: string): Promise<BgTaskOutput> =>
       (await connsRef.current[activeRef.current]?.readBgTaskOutput(taskId)) ?? EMPTY_BG_OUTPUT,
-    [],
+    [activeRef],
   )
 
   const dismissBgTask = useCallback((taskId: string) => {
     const be = keyBackend(activeRef.current)
     setBgTasks((ts) => ts.filter((x) => !(x.task_id === taskId && beOf(x) === be))) // 乐观移除
     void connsRef.current[activeRef.current]?.dismissBgTask(taskId).catch(() => {})
-  }, [])
+  }, [activeRef])
 
   const clearFinishedBgTasks = useCallback(() => {
     const be = keyBackend(activeRef.current)
     const tid = keyThread(activeRef.current)
     setBgTasks((ts) => ts.filter((x) => x.status === 'running' || !(x.thread_id === tid && beOf(x) === be)))
     void connsRef.current[activeRef.current]?.clearFinishedBgTasks().catch(() => {})
-  }, [])
+  }, [activeRef])
 
   // 当前会话的后台任务：一次 memo 派生，稳定引用避免 drawer 子树随每次 bg_tasks.update 重渲染。
   // bg 任务的 thread_id 是裸 thread，故按 active 的 thread + backend 双重过滤（同名飞书群跨机不串）。
@@ -637,14 +660,14 @@ export default function App() {
     + subagents.agents.filter(agent => agent.status !== 'idle').length
   const hasRunningBg = runningBgCount > 0
   const openSubagent = useCallback((id: string) => {
-    subagents.select(id)
+    selectSubagent(id)
     dispatchPreview({ type: 'shrink' })
     if (!railOpen) toggleRail()
-  }, [subagents.select, railOpen, toggleRail])
+  }, [selectSubagent, railOpen, toggleRail])
   const toggleSubagentExpanded = useCallback(() => {
-    if (subagents.expanded && !railOpen) toggleRail()
-    subagents.toggleExpanded()
-  }, [subagents.expanded, subagents.toggleExpanded, railOpen, toggleRail])
+    if (isSubagentExpanded && !railOpen) toggleRail()
+    toggleSubagent()
+  }, [isSubagentExpanded, toggleSubagent, railOpen, toggleRail])
   const stopSubagent = async (agent: import('./types').SubagentSummary): Promise<void> => {
     const result = await connsRef.current[active]?.stopSubagent(agent.agent_id)
     if (!result?.stopped) throw new Error(t('subagent.stopFailed'))
@@ -701,13 +724,13 @@ export default function App() {
       for (const b of fresh) next[b] = true
       return next
     })
-  }, [])
+  }, [activeRef, sessionsRef, storeRef])
 
   // 更新最新一页，保留已经加载的更早记录。
-  const reloadHistory = useCallback(function reloadHistory(key: string, threadId: string): void {
+  const reloadHistory = useCallback(function reloadHistory(key: SessionKey): void {
     const revision = storeRef.current[key]?.historyRevision ?? 0
     connsRef.current[key]
-      ?.loadHistory(threadId)
+      ?.loadHistory(keyThread(key))
       .then((snapshot) => {
         setStore((store) => {
           const current = store[key]
@@ -716,9 +739,9 @@ export default function App() {
         })
       })
       .catch(() => {})
-  }, [])
+  }, [storeRef])
 
-  const loadOlderHistory = useCallback(async function loadOlderHistory(sid: string): Promise<void> {
+  const loadOlderHistory = useCallback(async function loadOlderHistory(sid: SessionKey): Promise<void> {
     const state = storeRef.current[sid]
     const cursor = state?.historyCursor
     const gw = connsRef.current[sid]
@@ -759,10 +782,10 @@ export default function App() {
         queueMicrotask(() => loadOlderRef.current())
       }
     }
-  }, [setPinned])
+  }, [activeRef, setPinned, storeRef])
   loadOlderRef.current = () => {
     const sid = activeRef.current
-    if (!storeRef.current[sid]?.historyError) void loadOlderHistory(sid)
+    if (sid && !storeRef.current[sid]?.historyError) void loadOlderHistory(sid)
   }
   useEffect(() => {
     const el = scrollRef.current
@@ -792,33 +815,6 @@ export default function App() {
       if (ok.length) setChannels((c) => ({ ...c, ...Object.fromEntries(ok) }))
     })
   }, [])
-
-  // 跨机器 fan-out 定时任务：每台机器各拉一次 list_cron_jobs，打机器标记后合并。
-  // 传 only 时只刷该机器（cron.jobs 事件带来源机器 → 别把其他机器也白拉一遍），
-  // 合并时保留其他机器上一轮的段。
-  const refreshCronJobs = useCallback((only?: string) => {
-    const conns = Object.entries(controlConns.current).filter(([b]) => !only || b === only)
-    if (!conns.length) return
-    void Promise.all(
-      conns.map(async ([backend, gw]) => {
-        try {
-          const r = await gw.listCronJobs()
-          return { jobs: r.jobs.map((j) => ({ ...j, backend })), ok: true }
-        } catch {
-          // 抖动：保留该机器上一轮的任务，别让它从列表消失
-          return { jobs: cronJobsRef.current.filter((j) => beOf(j) === backend), ok: false }
-        }
-      }),
-    ).then((results) => {
-      const fetched = results.flatMap((r) => r.jobs)
-      setCronJobs((prev) =>
-        only ? [...prev.filter((j) => beOf(j) !== only), ...fetched] : fetched,
-      )
-    })
-  }, [])
-  useEffect(() => {
-    refreshCronJobsRef.current = refreshCronJobs
-  }, [refreshCronJobs])
 
   // 重连某机器：重新从配置取最新地址（设置里可能改过 SSH 配置）再 reconnect，
   // 否则 Gateway 仍持有构造时的旧地址。启用的机器其连接恒在 controlConns 里（失败态不删），
@@ -879,7 +875,7 @@ export default function App() {
           if (ev.type === 'channel.activity') {
             void refreshSessions(backend)
             const key = sessionKey(backend, ev.payload.thread_id)
-            if (key === activeRef.current) reloadHistory(key, ev.payload.thread_id)
+            if (key === activeRef.current) reloadHistory(key)
           }
           // 会话标题自动生成完成：就地更新该机器该会话的显示名，无需整表刷新。
           // 用户手动命名过的会话跳过——晚到的自动标题不得顶掉用户敲的名字。
@@ -903,7 +899,7 @@ export default function App() {
         return gw
       }, reconnectMachine)
     },
-    [refreshSessions, refreshCronJobs, refreshChannels, reloadHistory, reconnectMachine, patchSession, handleEvent, clearMachineSnapshots],
+    [activeRef, refreshSessions, refreshCronJobs, refreshChannels, reloadHistory, reconnectMachine, patchSession, handleEvent, clearMachineSnapshots],
   )
 
   const ensureMachine = useCallback(async (backend: string) => {
@@ -956,9 +952,9 @@ export default function App() {
       }
     }
     // 该机器的会话连接一并关掉：否则仍连着已删 / 停用的机器，闪断重连、focus 唤醒照旧
-    for (const [key, gw] of Object.entries(connsRef.current)) {
+    for (const key of sessionKeys(connsRef.current)) {
       if (!wanted.has(keyBackend(key))) {
-        gw.close()
+        connsRef.current[key].close()
         delete connsRef.current[key]
       }
     }
@@ -988,7 +984,7 @@ export default function App() {
     void syncBackends()
     return () => {
       bootedRef.current = false
-      Object.values(connsRef.current).forEach((g) => g.close())
+      Object.values(connsRef.current).forEach((gw) => gw.close())
       Object.values(controlConns.current).forEach((g) => g.close())
       // 必须清空 ref：close() 置 closedByUser=true 使其永不重连，若残留在 ref 里，
       // effect 重跑（HMR / 依赖变更）时 openControlConn 的幂等短路(if conns[id] return)
@@ -1039,8 +1035,8 @@ export default function App() {
       void reconnectMachine(id).catch(error => toast.error(errorMessage(error)))
       // 会话连接同样持有旧连接信息：换址重连，否则 1008 死在旧 token 上
       void window.lumi.getConnection(id).then(connection => {
-        for (const [key, gw] of Object.entries(connsRef.current)) {
-          if (keyBackend(key) === id) gw.rebase(connection)
+        for (const key of sessionKeys(connsRef.current)) {
+          if (keyBackend(key) === id) connsRef.current[key].rebase(connection)
         }
       }).catch(error => toast.error(errorMessage(error)))
     }
@@ -1086,7 +1082,7 @@ export default function App() {
         if (cmdTargetRef.current === want) setCommands(r.commands ?? [])
       })
       .catch(() => {})
-  }, [homeTarget, cmdTargetRef])
+  }, [activeRef, homeTarget, cmdTargetRef])
 
   // provider 列表响应统一回写。active = 新会话默认，只影响之后新建的会话——顶部选择器
   // 读的是 store[key].model（本会话的），不在这里改
@@ -1098,12 +1094,6 @@ export default function App() {
     },
     [],
   )
-
-  // 把后端下发的会话模型落到该会话（switch_session / set_session_model 共用）；
-  // 「只存已固化的」这条语义归 sessionModelPatch（见 sessionReducer）。
-  const applySessionModel = useCallback((key: string, m: SessionModelWire) => {
-    setStore((s) => (s[key] ? { ...s, [key]: { ...s[key], ...sessionModelPatch(m) } } : s))
-  }, [])
 
   // providers 是机器级配置：走模型菜单所指机器的控制连接
   const loadProviders = useCallback(
@@ -1125,19 +1115,19 @@ export default function App() {
   }, [pickerBackend, pickerConn, loadProviders])
 
   // 档位按 (连接, 模型) 存，对所有用该模型的会话生效——按的是选择器当前指着的那个模型
-  const switchEffort = (level: string, target: ActiveModel) => {
+  const switchEffort = useCallback((level: string, target: ActiveModel) => {
     const backend = pickerBackend
     gwForBackend(backend)
       ?.setEffort(target.provider, target.model, level)
       .catch((e) => console.error('set_effort 失败:', e))
       .finally(() => loadProviders(backend))
-  }
+  }, [gwForBackend, loadProviders, pickerBackend])
 
   // 项目主页没有「本会话」可切（active 还是上一个会话，改它是张冠李戴，同模型 /
   // ApprovalModePicker 的 !project 取舍）：那里选模型的意思是「我要开的新会话用它」，
   // 故改「新会话默认」。会话内切换直接生效，不弹确认（换模型可逆，不值得阻断）。
-  const switchModel = (provider: string, model: string, project: boolean) => {
-    if (project) {
+  const switchModel = useCallback((provider: string, model: string) => {
+    if (projectMode) {
       const backend = pickerBackend
       gwForBackend(backend)
         ?.setProvider(provider, model)
@@ -1146,11 +1136,17 @@ export default function App() {
       return
     }
     const key = activeRef.current
+    if (!key) return
     connsRef.current[key]
       ?.setSessionModel(provider, model)
       .then((r) => applySessionModel(key, r))
       .catch((e) => console.error('set_session_model 失败:', e))
-  }
+  }, [activeRef, applySessionModel, gwForBackend, pickerBackend, pickerRef, projectMode])
+
+  const changeToolMode = useCallback((mode: ToolMode) => {
+    setToolMode(mode)
+    if (!projectMode) connsRef.current[activeRef.current]?.setToolMode(mode).catch(() => {})
+  }, [activeRef, projectMode])
 
   // 设置面板改了某机器的 provider 后回调：若改的正是模型菜单所指机器，刷新之
   const onProvidersChanged = useCallback(
@@ -1165,7 +1161,7 @@ export default function App() {
   const activate = useCallback(
     async (target: string | null, workspace = '', backend = 'local') => {
       // key = 会话前端身份（backend+thread）；target 为裸 thread（新会话时 null）
-      let key = target ? sessionKey(backend, target) : ''
+      let key: SessionKey | '' = target ? sessionKey(backend, target) : ''
       // 乐观切换：握手/重试需要时间，先把 UI 落到目标会话（空内容 + 黄灯示意），
       // 避免 view 已切、active 未动的脱节（如 cron 视图残留渲染成普通聊天）。
       // 晚到的建连结果经 seq 判废弃：用户已切走时不回拽视图。
@@ -1185,7 +1181,7 @@ export default function App() {
       } else {
         if (workspace) {
           // 已连会话：进程 cwd 可能被别的会话改过，重发带 workspace 的 switch 切回本会话项目
-          void connsRef.current[key].switchSession(target!, workspace)
+          void connsRef.current[key].switchSession(keyThread(key), workspace)
         }
         // 渠道会话没有自己的流式事件，后台期间的轮次不会写入缓存 store；
         // channel.activity 又只在「正在旁观」时重载——切回时必须重拉历史，否则永远是旧账。
@@ -1194,7 +1190,7 @@ export default function App() {
         const meta = sessionsRef.current.find(
           (s) => s.thread_id === target && beOf(s) === backend,
         )
-        if (meta?.channel || !storeRef.current[key]?.items.length) reloadHistory(key, target!)
+        if (meta?.channel || !storeRef.current[key]?.items.length) reloadHistory(key)
       }
       // 无项目（cron 执行会话等）写空串：别让上个会话的项目留在指示上
       setWorkspaceDir(workspace)
@@ -1205,7 +1201,7 @@ export default function App() {
       closeAllPreviews() // 切会话关掉预览，避免上个会话的文件残留
       return key
     },
-    [openConnection, reloadHistory, closeAllPreviews],
+    [openConnection, reloadHistory, closeAllPreviews, sessionsRef, storeRef],
   )
 
   const openProjects = useCallback(() => {
@@ -1266,7 +1262,7 @@ export default function App() {
         await activate(tid, s?.workspace_dir || '', backend)
       }
     },
-    [activate],
+    [activate, activeRef, sessionsRef],
   )
 
   // 通知点击：主进程已聚焦窗口，这里切到对应会话。走 selectSession 而非裸 activate：
@@ -1323,7 +1319,7 @@ export default function App() {
       toast.error(t('projhome.offline'))
       return
     }
-    let key: string
+    let key: SessionKey
     try { key = await newSession(target.backend, target.path) } catch (error) { setView(view === 'newchat' ? 'newchat' : 'project'); toast.error(errorMessage(error)); return }
     sendRef.current({ text, key, workspace: target.path, atts })
     // 清空放在发送派发之后：建会话若中途失败/悬挂，输入仍留在框里可重试，不丢字。
@@ -1337,8 +1333,6 @@ export default function App() {
     () => (projectHome ? controlConns.current[projectHome.backend] : undefined),
     [projectHome],
   )
-  // 项目主页 props 全部稳定引用：App 是流式事件的重渲染热点（后台会话每个 token 都
-  // 触发 setStore），配合 ProjectHomePage 的 memo()，停在项目页时不再整页 reconcile
   // 当前项目的登记条目（name/default 都从这一次 find 取）
   const homeProject = projectHome
     ? projectsByBackend[projectHome.backend]?.find((p) => p.path === projectHome.path)
@@ -1429,7 +1423,7 @@ export default function App() {
   // 定时任务所属机器（操作/执行会话都路由到它）
   const cronBackendOf = useCallback(
     (jobId: string) => cronJobsRef.current.find((j) => j.id === jobId)?.backend || 'local',
-    [],
+    [cronJobsRef],
   )
   // RunsSection 的 api 必须稳定引用（仅随当前任务变化）：内联箭头会让 useCronRuns 在主对话
   // 流式期间每个 token 都重拉 list_cron_runs。
@@ -1528,69 +1522,18 @@ export default function App() {
     if (key === activeRef.current) await goNewChat(backend)
   }
 
-  // 读取图片文件为 data URL 加入附件（粘贴 / 拖拽 / ＋ 选择 共用，仅图片类型）
-  // 图片读成 data URL 嵌入；其它文件取绝对路径作引用（拿不到路径则跳过——非 Electron 环境）
-  const addFiles = (files: FileList | File[]) => {
-    const failed: string[] = []
-    for (const f of Array.from(files)) {
-      if (f.type.startsWith('image/')) {
-        const reader = new FileReader()
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            const url = reader.result
-            setAttachments((a) => [...a, { id: nid(), kind: 'image', dataUrl: url, name: f.name, blob: f }])
-          }
-        }
-        reader.readAsDataURL(f)
-        continue
-      }
-      const path = window.lumi.getPathForFile?.(f) || ''
-      if (path)
-        setAttachments((a) => [...a, { id: nid(), kind: 'file', path, name: f.name, blob: f }])
-      else failed.push(f.name) // 取不到绝对路径（如非文件系统来源的拖拽），别静默吞掉
-    }
-    if (failed.length) {
-      toast.error(`${t('composer.attachFailed')}: ${failed.join('、')}`)
-    }
-  }
-
-  const onPasteImages = (e: React.ClipboardEvent) => {
-    const items = e.clipboardData?.items
-    if (!items) return
-    const files: File[] = []
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.startsWith('image/')) {
-        const f = items[i].getAsFile()
-        if (f) files.push(f)
-      }
-    }
-    if (files.length) {
-      e.preventDefault() // 阻止把图片当文件名/文本贴入
-      addFiles(files)
-    }
-  }
-
-  const onDropFiles = (e: React.DragEvent) => {
-    if (e.dataTransfer?.files?.length) {
-      e.preventDefault()
-      addFiles(e.dataTransfer.files)
-    }
-  }
-
-  const removeAttachment = (id: number) => setAttachments((a) => a.filter((x) => x.id !== id))
-
   // 流式 RPC 被 reject（连接断开时 gateway 会 flush 所有在飞请求）后，
   // 新连接不会为死掉的 run 补发 turn.complete——必须在此复位 running，
   // 否则该会话永久卡死（输入框禁用、stop 无效）。
-  const resetRunning = (sid: string) =>
+  const resetRunning = (sid: SessionKey) =>
     setStore((s) => (s[sid] ? { ...s, [sid]: { ...s[sid], running: false } } : s))
 
   // send/runCommand/时间旅行的统一失败兜底：复位 running + 亮出后端拒绝原因 +
   // 重载历史对齐后端真相——被拒的乐观改动（幽灵气泡 / 提前截断）随整表替换消失
-  const reportSendFailure = (sid: string, err: unknown) => {
+  const reportSendFailure = (sid: SessionKey, err: unknown) => {
     resetRunning(sid)
     toastRejection(err)
-    reloadHistory(sid, keyThread(sid))
+    reloadHistory(sid)
   }
 
   // 亮出后端拒绝原因（无 message 的错误静默）
@@ -1600,12 +1543,12 @@ export default function App() {
   }
 
   // 撤出托盘里的待插入消息（入箱失败 / 撤回 / 停止退回）
-  const dropFromTray = (sid: string, messageIds: string[]) =>
+  const dropFromTray = (sid: SessionKey, messageIds: string[]) =>
     setStore((s) => (s[sid] ? { ...s, [sid]: dropPending(s[sid], messageIds) } : s))
 
   // 开轮：置 running，并可选地乐观插入用户气泡（系统命令轮传 null——它们不落库
   // 为用户消息，插了会在回合结束刷新时当着用户的面消失）
-  const startTurn = (sid: string, bubble: Item | null) =>
+  const startTurn = (sid: SessionKey, bubble: Item | null) =>
     setStore((s) => ({
       ...s,
       [sid]: {
@@ -1619,7 +1562,7 @@ export default function App() {
   // override：项目主页输入岛用——显式指定文本/附件与目标会话（新建的会话此刻还没
   // 进 active），绕开「等 React 把新 state 渲染进闭包」的时序依赖。附件随 override 显式
   // 传入（调用方发送后自行清空），不再默默丢弃。
-  type SendOverride = { text: string; key: string; workspace: string; atts: Attachment[] }
+  type SendOverride = { text: string; key: SessionKey; workspace: string; atts: Attachment[] }
   const sendRef = useRef<(o?: SendOverride) => void>(() => {})
   const send = (o?: SendOverride) => {
     const sid = o?.key ?? active
@@ -1632,7 +1575,7 @@ export default function App() {
     // 两种入口等价：非 override 时 sid=active，而 running 本就是 store[active]?.running
     // 运行中发送 = 插话：进托盘，等后端在下一个工具边界注入（见 sendMessage 注释）
     const busy = storeRef.current[sid]?.running ?? false
-    if ((!text && attCount === 0) || !gw) return
+    if (!sid || (!text && attCount === 0) || !gw) return
     // 纯文本的已知斜杠命令走 run_command；带附件则一律走 send_message。
     const [cmdName, cmdExtra] = attCount === 0 && text.startsWith('/') ? parseCommand(text) : ['', '']
     const cmd = cmdName ? commands.find((c) => c.name === cmdName) : undefined
@@ -1752,12 +1695,12 @@ export default function App() {
     const sid = active
     const gw = connsRef.current[sid]
     const st = storeRef.current[sid]
-    if (!gw || st?.running) return
+    if (!sid || !gw || st?.running) return
     setEditingId(null)
     const idx = st?.items.findIndex((it) => it.id === itemId) ?? -1
     const anchor = idx >= 0 ? st!.items[idx] : undefined
     if (anchor?.kind !== 'user' || !anchor.messageId) {
-      reloadHistory(sid, keyThread(sid))
+      reloadHistory(sid)
       return
     }
     const mid = anchor.messageId
@@ -1790,7 +1733,7 @@ export default function App() {
         : gw.editResend(mid, newText, toolMode)
     rpc.catch((err) => {
       reportSendFailure(sid, err)
-      reloadHistory(sid, keyThread(sid))
+      reloadHistory(sid)
     })
   }
 
@@ -1798,6 +1741,7 @@ export default function App() {
   // 未注入的插话由后端交还：撤出托盘、正文退回输入框（接在已输入内容之后），不丢
   const stop = () => {
     const sid = active
+    if (!sid) return
     connsRef.current[sid]
       ?.stop()
       .then(({ returned = [] }) => {
@@ -1811,6 +1755,7 @@ export default function App() {
   // 撤回一条待插入消息：后端确认未注入才撤出托盘、退回输入框；已注入则等 message.injected
   const withdraw = (item: PendingItem) => {
     const sid = active
+    if (!sid) return
     const mid = item.messageId ?? ''
     connsRef.current[sid]
       ?.withdrawMessage(mid)
@@ -1835,11 +1780,11 @@ export default function App() {
     if (liveRun) gwForBackend(activeBackend)?.stopCronRun(liveRun.job_id).catch(() => {})
   }
 
-  const resumeWith = (value: unknown, clear: 'approval' | 'clarify') => {
+  const resumeWith = (value: ResumeValue, clear: 'approval' | 'clarify') => {
     // 应答队首：approval_id 取自队首挂起项回发给在途审批 Broker，并乐观出队（下一条浮现）。
     const queue = storeRef.current[active]?.[clear] ?? []
     const head = queue[0]
-    if (!head) return
+    if (!active || !head) return
     const headId = (head as { approval_id?: string }).approval_id ?? ''
     setStore((s) => ({
       ...s,
@@ -1860,7 +1805,7 @@ export default function App() {
   }
 
   // 逐个审批：decisions 与 tool_calls 同序；后端部分拒绝时执行已允许的、被拒的附说明回模型继续
-  const decide = (decisions: Decision[]) =>
+  const decide = (decisions: ApprovalDecision[]) =>
     resumeWith({ decisions, message: t('approval.rejectedMessage') }, 'approval')
 
   const streaming = items.some((it) => it.kind === 'assistant' && it.streaming)
@@ -1868,7 +1813,7 @@ export default function App() {
   let historyStatus: ReactNode = null
   if (cur?.historyLoading) {
     historyStatus = <><span className="lumi-orb" />{t('chat.historyLoading')}</>
-  } else if (cur?.historyError) {
+  } else if (active && cur?.historyError) {
     historyStatus = (
       <button onClick={() => void loadOlderHistory(active)} title={cur.historyError} className="hover:text-ink">
         {t('chat.historyRetry')}
@@ -1921,76 +1866,6 @@ export default function App() {
     return { replyMap: map, activeKey }
   }, [segments])
 
-  // 斜杠命令补全：命令模式下按前缀过滤，菜单可被 Esc 临时关闭
-  const cmdMode = isCommandMode(input)
-  const matched = useMemo(
-    () => (cmdMode ? matchCommands(commands, input.slice(1)) : []),
-    [cmdMode, input, commands],
-  )
-  const menuOpen = cmdMode && !cmdDismissed && matched.length > 0
-
-  // 要高亮的 "/命令" token：命令模式下按前缀亮，带参数时仅精确命中才亮
-  const cmdToken = useMemo(() => {
-    if (!input.startsWith('/')) return ''
-    const tok = input.slice(1).split(/[\s\n]/, 1)[0]
-    if (!tok) return ''
-    const hasArgs = /[\s\n]/.test(input)
-    const ok = hasArgs
-      ? commands.some((c) => c.name === tok)
-      : commands.some((c) => c.name.startsWith(tok))
-    return ok ? `/${tok}` : ''
-  }, [input, commands])
-
-  // 选中命令：填充 "/name "（尾随空格关闭菜单），焦点留在输入框
-  const pickCommand = (cmd: SlashCommand) => {
-    setInput(`/${cmd.name} `)
-    setCmdDismissed(false)
-    inputRef.current?.focus()
-  }
-
-  const onComposerChange = (v: string) => {
-    if (isCommandMode(v) && !cmdMode) loadCommands() // 进入命令模式时刷新（技能动态）
-    setCmdDismissed(false)
-    setCmdSel(0)
-    setInput(v)
-  }
-
-  // 输入栏发送路由：项目主页复用同一输入栏，发送即在此项目新建会话并携带首条消息；
-  // 其余视图（聊天/欢迎页）发往当前会话。回车与发送键共用。
-  const submitCurrent = () => ((view === 'project' || view === 'newchat') ? void startProjectChat() : send())
-
-  const onComposerKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // 输入法组合中（拼音选字等）的按键全部交给 IME：选字回车不应触发发送/菜单确认
-    if (e.nativeEvent.isComposing) return
-    if (menuOpen) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        setCmdSel((s) => (s + 1) % matched.length)
-        return
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        setCmdSel((s) => (s - 1 + matched.length) % matched.length)
-        return
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        // 钳制：commands 异步刷新可能使 matched 缩短而 cmdSel 未重置，避免越界取 undefined
-        pickCommand(matched[Math.min(cmdSel, matched.length - 1)])
-        return
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        setCmdDismissed(true)
-        return
-      }
-    }
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      submitCurrent()
-    }
-  }
-
   // 飞书渠道会话：desktop 只读旁观。
   // 横幅数据：群名取会话列表 title（入站写的 channel_title），审批模式/绑定项目取渠道快照。
   // 按 thread 前缀定归属机器人——多机器人时行 name 全是 'feishu'，按 name find 会恒取第一行
@@ -2040,198 +1915,31 @@ export default function App() {
 
   const hasDraft = input.trim() !== '' || attachments.length > 0
 
-  // project=true：项目主页复用本输入栏。此刻无「活动会话」，故把三处与当前会话绑定的
-  // 部件解耦——不显示上下文用量环（不读 cur.ctx，免后台流式 token 触发项目页重渲染）、
-  // 永远显示发送键（不读活动会话 running）、隐藏文件夹菜单（会话级授权，发送前无会话可挂）。
-  // 其余（斜杠命令/附件/模型选择/审批模式）与聊天页完全一致。
-  const composer = (placeholder: string, project = false) => (
-    <div>
-      {menuOpen && (
-        <CommandMenu
-          commands={matched}
-          selected={cmdSel}
-          onPick={pickCommand}
-          onHover={setCmdSel}
-        />
-      )}
-      {/* 聚焦描边在 index.css 的 .composer-glass:focus-within（非分层规则），
-          在此加 focus-within: 工具类会被它压过、不生效 */}
-      <div
-        className="composer-glass rounded-3xl transition-colors overflow-hidden"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={onDropFiles}
-      >
-      {/* 待插入托盘：运行中发出、等下一个工具边界送达的消息（注入后移入消息流） */}
-      {!project && pending.length > 0 && (
-        <div className="flex flex-col gap-1.5 px-3.5 pt-3">
-          {pending.map((p) => (
-            <div
-              key={p.id}
-              className="interject-chip subtool-enter flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs"
-            >
-              <span className="lumi-orb lumi-orb-sm" />
-              <span className="min-w-0 flex-1 truncate text-ink">
-                {p.text || p.files?.map((f) => f.name).join(', ') || t('composer.pendingImage')}
-              </span>
-              <span className="shrink-0 text-[10.5px] text-muted-foreground">
-                {t('composer.pending')}
-              </span>
-              <button
-                onClick={() => withdraw(p)}
-                aria-label={t('composer.withdraw')}
-                title={t('composer.withdraw')}
-                className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-ink hover:bg-line/60 transition"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {attachments.length > 0 && (
-        <div className="flex flex-wrap gap-2 px-3.5 pt-3">
-          {attachments.map((a) =>
-            a.kind === 'image' ? (
-              <div key={a.id} className="attachment-arrive relative group/att">
-                <img
-                  src={a.dataUrl}
-                  alt={a.name}
-                  className="size-16 object-cover rounded-xl border border-line/40"
-                />
-                <button
-                  onClick={() => removeAttachment(a.id)}
-                  aria-label={t('composer.removeAttachment')}
-                  className="absolute -top-1.5 -right-1.5 size-5 grid place-items-center rounded-full bg-canvas border border-line text-muted-foreground hover:text-ink opacity-0 group-hover/att:opacity-100 transition"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ) : (
-              <div
-                key={a.id}
-                title={a.path}
-                className="attachment-arrive relative group/att flex items-center gap-2 max-w-56 h-9 pl-2 pr-2.5 rounded-xl border border-line/40 bg-canvas"
-              >
-                <FileText size={15} className="shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate text-xs text-ink">{a.name}</span>
-                <button
-                  onClick={() => removeAttachment(a.id)}
-                  aria-label={t('composer.removeAttachment')}
-                  className="absolute -top-1.5 -right-1.5 size-5 grid place-items-center rounded-full bg-canvas border border-line text-muted-foreground hover:text-ink opacity-0 group-hover/att:opacity-100 transition"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ),
-          )}
-        </div>
-      )}
-      <Composer
-        value={input}
-        onChange={onComposerChange}
-        onKeyDown={onComposerKey}
-        onPaste={onPasteImages}
-        // 项目主页看目标机器的连接（没有会话连接），聊天页看活动会话的
-        disabled={(project ? pickerConn : conn) !== 'open' || observingCronRun}
-        placeholder={!project && running ? t('composer.interject') : placeholder}
-        highlightLen={cmdToken.length}
-        inputRef={inputRef}
-      />
-      <div className="composer-toolbar flex items-center justify-between gap-3 px-3 pb-2.5">
-        <div className="composer-tools flex items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => fileInputRef.current?.click()}
-            aria-label={t('composer.attach')}
-            className="text-muted-foreground"
-          >
-            <Plus />
-          </Button>
-          {/* 项目主页指向的是「新会话默认」（那里还没有会话，active 是上一个），
-              聊天页指向本会话的模型 */}
-          <div className="composer-model"><ModelPicker
-            providers={providers}
-            active={project ? defaultModel : sessionModel}
-            machine={{
-              id: pickerBackend,
-              name: machineName(pickerBackend, machines),
-              color: machineColor(pickerBackend, machines),
-            }}
-            multi={machines.filter((m) => m.enabled !== false).length > 1}
-            project={basename(project ? homeTarget?.path ?? '' : workspaceDir)}
-            onSwitch={(p, m) => switchModel(p, m, project)}
-            onSwitchEffort={(lv) => switchEffort(lv, project ? defaultModel : sessionModel)}
-          />
-          </div><div className="composer-approval"><ApprovalModePicker
-            value={toolMode}
-            onChange={(m) => {
-              setToolMode(m)
-              // 实时推后端：改运行中会话的共享 context，对当前轮后续工具立即生效。
-              // 未连接时静默失败——下一条消息自带 tool_mode 会重设 context。
-              // 项目模式无活动会话，不推 active（它是上个会话）；toolMode 发送时随新会话生效。
-              if (!project) connsRef.current[active]?.setToolMode(m).catch(() => {})
-            }}
-            classifierLabel={classifier.provider ? classifier.model : undefined}
-          /></div>
-        </div>
-        <div className="composer-submit flex items-center gap-1.5">
-          {/* 项目模式无活动会话：不读 cur.ctx（免后台流式 token 触发项目页重渲染），整块不渲染 */}
-          {!project && <ContextMeter usage={cur?.ctx} window={contextWindow} model={model} />}
-          {/* 单键变形：运行中输入框空 = 停止，有内容 = 发送（插话） */}
-          {!project &&
-          (observingCronRun || (running && !hasDraft)) &&
-          !approval &&
-          !clarify ? (
-            <Button
-              size="icon"
-              variant="destructive"
-              onClick={observingCronRun ? stopObservedRun : stop}
-              aria-label={t('composer.stop')}
-              className="rounded-full"
-            >
-              <Square fill="currentColor" strokeWidth={0} className="size-3" />
-            </Button>
-          ) : (
-            <Button
-              size="icon"
-              onClick={submitCurrent}
-              disabled={!hasDraft || (project && (!homeTarget?.path || pickerConn !== 'open')) || (!project && conn !== 'open')}
-              aria-label={t('composer.send')}
-              className="rounded-full"
-            >
-              <span className="text-lg leading-none">↑</span>
-            </Button>
-          )}
-        </div>
-      </div>
-      </div>
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files) addFiles(e.target.files)
-          e.target.value = ''
-        }}
-      />
-    </div>
-  )
-
-  // 项目主页输入岛 = 同一套输入栏（project=true）。ProjectHomePage 是 memo 的，slot 若每次
-  // App 渲染都换新元素会击穿 memo（后台流式 token 触发整页 reconcile），故 useMemo 稳定住。
-  // deps 列全 project 模式 composer 读到的交互态——独不含流式 store，后台 token 便不重算此 slot。
-  const projectComposer = useMemo(
-    () => composer(t('projhome.composerPlaceholder', { name: homeProjectInfo?.name ?? '' }), true),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    // defaultModel 不可省：project 模式的选择器指着「新会话默认」（那里还没有会话），
-    // 漏了它就出现「切了模型 chip 纹丝不动、后端却已改」
-    [
-      input, attachments, conn, pickerConn, model, providers, sessionModel, defaultModel, machines,
-      activeBackend, toolMode, classifier, menuOpen, matched, cmdSel, cmdToken,
-      homeProjectInfo?.name,
-    ],
+  const composerOnline = (projectMode ? pickerConn : conn) === 'open'
+  const sendCurrent = useCallback(() => sendRef.current(), [])
+  const composer = (placeholder: string) => (
+    <MessageComposer
+      value={input} onChange={setInput} inputRef={inputRef}
+      placeholder={!projectMode && running ? t('composer.interject') : placeholder}
+      disabled={!composerOnline || observingCronRun}
+      commands={commands} onLoadCommands={loadCommands}
+      commandIndex={commandIndex} setCommandIndex={setCommandIndex}
+      attachments={attachments} setAttachments={setAttachments}
+      providers={providers} activeModel={projectMode ? defaultModel : sessionModel}
+      pickerBackend={pickerBackend} machines={machines}
+      projectName={basename(projectMode ? homeTarget?.path ?? '' : workspaceDir)}
+      onSwitchModel={switchModel} onSwitchEffort={switchEffort}
+      toolMode={toolMode} onToolModeChange={changeToolMode}
+      classifierLabel={classifier.provider ? classifier.model : undefined}
+      onSubmit={projectMode ? startProjectChat : sendCurrent}
+      sendDisabled={!hasDraft || !composerOnline || (projectMode && !homeTarget?.path)}
+      chat={projectMode ? undefined : {
+        pending, onWithdraw: withdraw,
+        contextMeter: <ContextMeter usage={cur?.ctx} window={contextWindow} model={model} />,
+        onStop: (observingCronRun || (running && !hasDraft)) && !approval && !clarify
+          ? (observingCronRun ? stopObservedRun : stop) : undefined,
+      }}
+    />
   )
 
   // ── 统一右栏派生量（布尔量廉价，每渲染重算即可；数组 memo 是为 RunsSection 的 memo 不被击穿）──
@@ -2279,7 +1987,7 @@ export default function App() {
         <HomeGreeting paused={hasDraft} />
         <div className="new-chat-entry w-full max-w-[760px]">
           <NewChatTarget value={newTarget} onChange={target => { newTargetRevision.current++; setNewTarget(target) }} ensureMachine={ensureMachine} />
-          {composer(t('composer.empty'), true)}
+          {composer(t('composer.empty'))}
         </div>
       </div>
     )
@@ -2308,7 +2016,7 @@ export default function App() {
         api={projectHomeApi}
         sessions={homeSessions}
         cronJobs={homeCronJobs}
-        composerSlot={projectComposer}
+        composerSlot={composer(t('projhome.composerPlaceholder', { name: homeProjectInfo.name }))}
         onOpenSession={openHomeSession}
         onOpenScheduled={openHomeScheduled}
         onToggleCron={toggleHomeCron}

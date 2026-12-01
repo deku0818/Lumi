@@ -158,7 +158,7 @@ test('cron completion reuses chat cleanup and reloads the persisted interrupted 
   }
   const context = {
     createGateway: () => gateway, connsRef: { current: {} }, activeRef: { current: key },
-    setStore: update => { store = update(store) }, getSession: id => store[id],
+    setStore: update => { store = update(store) }, getHistoryRevision: id => store[id]?.historyRevision ?? 0,
     setConn() {}, setWorkspaceDir() {}, applySessionModel() {}, onTasks() {},
     handleEvent: event => { store = reduceEvent(store, key, event, {}) },
   }

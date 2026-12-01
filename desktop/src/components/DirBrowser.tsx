@@ -34,17 +34,17 @@ export function DirBrowser({ gw, machine, onPick, onCancel }: DirBrowserProps): 
   const [newName, setNewName] = useState('')
   const [error, setError] = useState('')
   const [mkError, setMkError] = useState('')
-  const request = useRef(0)
+  const requests = useRef({ sequence: 0 }).current
   const home = useRef('')
   const crumbsRef = useRef<HTMLDivElement>(null)
   const load = useCallback(async (path: string) => {
     if (!gw) return
-    const seq = ++request.current
+    const seq = ++requests.sequence
     setLoading(true)
     setError('')
     try {
       const result = await gw.listDir(path)
-      if (seq !== request.current) return
+      if (seq !== requests.sequence) return
       if (!home.current) home.current = result.path
       setCwd(result.path)
       setAddress(result.path)
@@ -55,16 +55,16 @@ export function DirBrowser({ gw, machine, onPick, onCancel }: DirBrowserProps): 
       setCreating(false)
       setMkError('')
     } catch (error) {
-      if (seq === request.current) setError(errorMessage(error))
+      if (seq === requests.sequence) setError(errorMessage(error))
     } finally {
-      if (seq === request.current) setLoading(false)
+      if (seq === requests.sequence) setLoading(false)
     }
-  }, [gw])
+  }, [gw, requests])
   useEffect(() => {
     home.current = ''
     void load('')
-    return () => { request.current++ }
-  }, [load])
+    return () => { requests.sequence++ }
+  }, [load, requests])
   useEffect(() => {
     const el = crumbsRef.current
     if (el) el.scrollLeft = el.scrollWidth
@@ -80,14 +80,14 @@ export function DirBrowser({ gw, machine, onPick, onCancel }: DirBrowserProps): 
     const name = newName.trim()
     if (!gw || !selectable || !name || making) return
     if (name === '.' || name === '..' || /[\\/]/.test(name)) { setMkError(t('ssh.invalidFolderName')); return }
-    const seq = request.current
+    const seq = requests.sequence
     setMaking(true); setMkError('')
     try {
       const result = await gw.makeDir(join(name))
-      if (seq !== request.current) return
+      if (seq !== requests.sequence) return
       if (!result.ok) { setMkError(result.error || t('projects.mkdirFailed')); return }
       setNewName(''); await load(cwd)
-    } catch (e) { if (seq === request.current) setMkError(errorMessage(e)) }
+    } catch (e) { if (seq === requests.sequence) setMkError(errorMessage(e)) }
     finally { setMaking(false) }
   }
   const busy = loading || making

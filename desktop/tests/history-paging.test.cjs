@@ -98,7 +98,7 @@ test('an initial history response cannot overwrite an edit that started while it
   }
   const {openChatConnection} = loadRenderer('src/gatewayConnections.ts', {window:{lumi:{getConnection:async()=>({kind:'local'})}}})
   const connsRef = {current:{}}
-  const context = {createGateway:()=>new MockGateway(),connsRef,activeRef:{current:''},getSession:key=>store[key],setStore:fn=>{store=fn(store)},setConn(){},setWorkspaceDir(){},applySessionModel(){},handleEvent(){},onTasks(){}}
+  const context = {createGateway:()=>new MockGateway(),connsRef,activeRef:{current:''},getHistoryRevision:key=>store[key]?.historyRevision ?? 0,setStore:fn=>{store=fn(store)},setConn(){},setWorkspaceDir(){},applySessionModel(){},handleEvent(){},onTasks(){}}
   const opening = openChatConnection('thread','/project','local',context)
   await new Promise(resolve=>setImmediate(resolve))
   gateway.event({type:'gateway.ready',payload:{running:false}})

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterable
 from typing import Any
 from unittest.mock import patch
 
@@ -9,7 +10,7 @@ import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk
 
-from lumi.gateway.bridge import AgentBridge
+from lumi.gateway.bridge import AgentBridge, BridgeEvent
 from tests.gateway.test_message_retry_e2e import ScriptedLLM, _no_tools
 
 
@@ -193,16 +194,17 @@ async def test_user_turns_share_one_start_snapshot(tmp_path, bridge):
         graph = bridge.graph
         reads = AsyncMock(wraps=graph.aget_state)
         with patch.object(graph, "aget_state", reads):
-            for make_turn in (
-                lambda: bridge.stream_response("hi"),
-                lambda: bridge.stream_regenerate(message_id),
-                lambda: bridge.stream_edit_resend(message_id, "edited"),
-            ):
+
+            async def check_turn(stream: AsyncIterable[BridgeEvent]) -> str:
                 reads.reset_mock()
-                events = [e async for e in make_turn()]
-                message_id = next(e.message_id for e in events if e.message_id)
+                events = [e async for e in stream]
                 # 一次开轮快照（提醒 + 残留修复/截断共用），一次收尾 usage 快照。
                 assert reads.await_count == 2
+                return next(e.message_id for e in events if e.message_id)
+
+            first = await check_turn(bridge.stream_response("hi"))
+            regenerated = await check_turn(bridge.stream_regenerate(first))
+            await check_turn(bridge.stream_edit_resend(regenerated, "edited"))
 
 
 async def test_pending_execution_keeps_history_during_recovery(tmp_path, bridge):

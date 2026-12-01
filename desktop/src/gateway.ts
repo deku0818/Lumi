@@ -34,6 +34,7 @@ import type {
   ProjectResource,
   ProjectResourceKind,
   ProviderProfile,
+  ResumeValue,
   RpcMethod,
   RuntimeSettings,
   SessionMeta,
@@ -50,11 +51,6 @@ const MAX_RETRY = 5 // 连续失败这么多次后停止自动重连
 
 // 附件上传上限，与后端 uploads.MAX_UPLOAD_BYTES 一致
 const MAX_UPLOAD_BYTES = 128 * 1024 * 1024
-
-// 附带工具审批模式：给了就原样透传（含 'default'），不靠「缺省即 default」的隐式约定
-function withToolMode<T extends object>(params: T, toolMode?: string): T {
-  return toolMode ? { ...params, tool_mode: toolMode } : params
-}
 
 type EventHandler = (ev: WireEvent) => void
 type StateHandler = (s: ConnState) => void
@@ -176,7 +172,7 @@ export class Gateway {
     }
   }
 
-  request<T = unknown>(method: RpcMethod, params: Record<string, unknown> = {}): Promise<T> {
+  private request<T = unknown>(method: RpcMethod, params: Record<string, unknown> = {}): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
         reject(new Error('未连接'))
@@ -199,10 +195,12 @@ export class Gateway {
     files?: string[],
     messageId?: string,
   ): Promise<unknown> {
-    const params: Record<string, unknown> = { content }
-    if (files && files.length > 0) params.files = files
-    if (messageId) params.message_id = messageId
-    return this.request('send_message', withToolMode(params, toolMode))
+    return this.request('send_message', {
+      content,
+      files: files?.length ? files : undefined,
+      message_id: messageId || undefined,
+      tool_mode: toolMode || undefined,
+    })
   }
 
   // 撤回一条尚未注入的插话；withdrawn=false 表示已注入（以 message.injected 为准）
@@ -212,7 +210,7 @@ export class Gateway {
 
   // 时间旅行重答：截断该用户消息及其后全部历史并重建重走一轮，事件流同 send_message
   regenerate(messageId: string, toolMode?: string): Promise<unknown> {
-    return this.request('regenerate', withToolMode({ message_id: messageId }, toolMode))
+    return this.request('regenerate', { message_id: messageId, tool_mode: toolMode || undefined })
   }
 
   forkSession(
@@ -233,13 +231,13 @@ export class Gateway {
   editResend(messageId: string, content: string, toolMode?: string): Promise<unknown> {
     return this.request(
       'edit_resend',
-      withToolMode({ message_id: messageId, content }, toolMode),
+      { message_id: messageId, content, tool_mode: toolMode || undefined },
     )
   }
 
   // 在途审批应答（非流式控制 RPC）：approval_id 来自审批/clarify 事件 payload，
   // value 形状 = 审批 {decision,...} 或 clarify 答案/__ask_cancelled__。
-  resume(approvalId: string, value: unknown): Promise<unknown> {
+  resume(approvalId: string, value: ResumeValue): Promise<unknown> {
     return this.request('resume', { approval_id: approvalId, value })
   }
 
@@ -254,7 +252,7 @@ export class Gateway {
   }
 
   runCommand(name: string, extraText: string, toolMode?: string): Promise<unknown> {
-    return this.request('run_command', withToolMode({ name, extra_text: extraText }, toolMode))
+    return this.request('run_command', { name, extra_text: extraText, tool_mode: toolMode || undefined })
   }
 
   listProviders(): Promise<{

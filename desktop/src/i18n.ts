@@ -1,7 +1,7 @@
 // Desktop 多语言（i18n）。当前支持中/英，未来可加日/韩/俄等：
 // 只需在 LANGS 增项、给 DICT 补该语言的词条即可。
 // 用法：const { t, lang, setLang } = useI18n(); t('composer.send')
-import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type Lang = 'zh' | 'en'
 
@@ -1661,11 +1661,11 @@ const Ctx = createContext<I18nCtx | null>(null)
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Lang>(initialLang)
 
-  const t: Translate = (key, vars) => {
+  const t = useCallback<Translate>((key, vars) => {
     let s = DICT[lang][key] ?? DICT.en[key] ?? key
     if (vars) for (const k in vars) s = s.replaceAll(`{${k}}`, String(vars[k]))
     return s
-  }
+  }, [lang])
 
   useEffect(() => {
     localStorage.setItem(KEY, lang)
@@ -1680,9 +1680,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       selectAll: t('menu.selectAll'),
       copyLink: t('menu.copyLink'),
     })
-  }, [lang])
+  }, [lang, t])
 
-  return createElement(Ctx.Provider, { value: { lang, setLang, t } }, children)
+  const value = useMemo(() => ({ lang, setLang, t }), [lang, t])
+  return createElement(Ctx.Provider, { value }, children)
 }
 
 export function useI18n(): I18nCtx {
