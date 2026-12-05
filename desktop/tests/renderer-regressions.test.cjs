@@ -195,6 +195,7 @@ test('failed control openings can retry; stopped gateways reconnect before reuse
   connections.remote = gateway
   let complete = false
   const opening = getControlConnection('remote', connections, openings, () => { throw Error('Must reuse gateway') }, () => ready.promise)
+  assert.equal(getControlConnection('remote', connections, openings, () => assert.fail('Unexpected create'), () => assert.fail('Duplicate reconnect')), opening)
   void opening.then(() => { complete = true })
   await tick()
   assert.equal(complete, false)

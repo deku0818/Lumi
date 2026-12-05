@@ -33,11 +33,8 @@ export function getControlConnection(
   const pending = openings[backend]
   if (pending) return pending
   const existing = connections[backend]
-  if (existing) {
-    if (existing.dead) return reconnect(backend).then(() => existing)
-    return Promise.resolve(existing)
-  }
-  const opening = create()
+  if (existing && !existing.dead) return Promise.resolve(existing)
+  const opening = existing ? reconnect(backend).then(() => existing) : create()
   openings[backend] = opening
   void opening.finally(() => { delete openings[backend] }).catch(() => { })
   return opening

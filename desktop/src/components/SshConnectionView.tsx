@@ -62,6 +62,8 @@ export function SshConnectionBody({ machine, status, question, error, answer, sh
       title = t('ssh.installTitle')
       description = t('ssh.installHint')
     } else if (question.kind === 'trust') description = t('ssh.trustHint')
+  } else if ((phase === 'offline' || phase === 'reconnecting') && status?.message) {
+    description = status.message
   } else if (phase === 'starting' && status?.preparation === 'reuse') {
     title = t('ssh.reuseTitle')
     description = t('ssh.reuseHint')

@@ -532,6 +532,7 @@ export type SshCredentials = {
 export type SshStatus = {
   id: string
   phase:
+    | 'reconnecting'
     | 'connecting'
     | 'checking'
     | 'installing'
@@ -754,7 +755,7 @@ declare global {
 }
 
 // 一台机器（本地 sidecar + 各远程 serve）。id 是后端标识，enabled=false = 已配置但不连接。
-export type Machine = { id: string; name: string; enabled?: boolean }
+export type Machine = { id: 'local'; name: string; enabled?: boolean } | BackendRemote
 
 // WS 连接态。failed = 退避重试耗尽，已放弃自动重连，等用户主动点击重连
 export type ConnState = 'connecting' | 'open' | 'closed' | 'failed'

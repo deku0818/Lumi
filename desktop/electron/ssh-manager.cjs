@@ -236,6 +236,7 @@ except Exception as e:
       void this.connect(config, credentials).catch(() => this.recover(config, credentials, retry + 1, generation))
     }, Math.min(8000, 1000 * 2 ** retry))
     this.recoveries.set(config.id, timer)
+    this.state(config.id, 'reconnecting', this.statuses.get(config.id)?.message)
   }
 
   async disconnect(id, notify = true) {

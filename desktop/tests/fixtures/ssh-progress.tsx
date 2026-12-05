@@ -10,9 +10,10 @@ import type { ConnState, SessionMeta, SshStatus } from '../../src/types'
 const machine = { id: 'remote', name: '工作服务器', host: 'fixture-host' }
 const noop = () => {}
 
-export function renderSidebar(status: SshStatus | SshStatus[], sessions: SessionMeta[] = [], connection: ConnState = 'connecting'): string {
-  const statuses = Array.isArray(status) ? status : [status]
-  const machines = statuses.map(s => s.id === machine.id ? machine : { id: s.id, name: s.id })
+export function renderSidebar(status: SshStatus | SshStatus[] | null, sessions: SessionMeta[] = [], connection: ConnState = 'connecting'): string {
+  const statuses = status === null ? [] : Array.isArray(status) ? status : [status]
+  const machines = status === null ? [{ id: 'local' as const, name: '本地' }]
+    : statuses.map(s => s.id === machine.id ? machine : { id: s.id, name: s.id, host: 'fixture-host' })
   const conn = Object.fromEntries(machines.map(m => [m.id, connection]))
   const ssh = Object.fromEntries(statuses.map(s => [s.id, s]))
   const loadedBackends = Object.fromEntries(machines.map(m => [m.id, true as const]))

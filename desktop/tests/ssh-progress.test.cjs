@@ -52,16 +52,17 @@ test('a failed startup snapshot leaves the live subscription working', async () 
   stop()
 })
 
-test('updating servers show the Settings progress entry even with cached project sessions', () => {
+test('updating servers keep one progress dialog entry even with cached project sessions', () => {
   for (const sessions of [[], [{ thread_id: 'cached', title: '已有会话', backend: 'remote', workspace_dir: '/work', created_at: '2026-10-23T00:00:00Z' }]]) {
     const html = renderSidebar(status('updating'), sessions)
-    assert.ok(html.includes('正在更新远端 Lumi'))
-    assert.equal((html.match(/查看进度/g) || []).length, 1)
+    assert.match(html, />连接中</)
+    assert.equal((html.match(/aria-haspopup="dialog"/g) || []).length, 1)
+    assert.ok(!html.includes('查看进度'))
     assert.ok(!html.includes('连接中…'))
     if (sessions.length) assert.ok(html.includes('已有会话'))
   }
   assert.ok(!renderSidebar(status('ready')).includes('查看进度'))
-  assert.ok(renderSidebar(status('error')).includes('连接未完成'))
+  assert.match(renderSidebar(status('error')), />未连接</)
 })
 
 test('a ready SSH tunnel with cached sessions follows the gateway through retry and failure', () => {
@@ -70,12 +71,30 @@ test('a ready SSH tunnel with cached sessions follows the gateway through retry 
   assert.match(retrying, />连接中</)
   assert.doesNotMatch(retrying, /重新连接/)
   const stopped = renderSidebar(status('ready'), cached, 'failed')
-  assert.match(stopped, /重新连接/)
+  assert.match(stopped, />未连接</)
+  assert.match(stopped, /aria-haspopup="dialog"/)
   assert.match(stopped, /已有会话/)
+})
+
+test('local startup backoff keeps the same progress entry until the gateway handshake', () => {
+  const retrying = renderSidebar(null, [], 'closed')
+  assert.match(retrying, />连接中</)
+  assert.doesNotMatch(retrying, /连接已断开|重连/)
+  assert.match(retrying, /aria-haspopup="dialog"/)
+  assert.doesNotMatch(renderSidebar(null, [], 'open'), /aria-haspopup="dialog"/)
+})
+
+test('a connected remote shows project history without a separate connection entry', () => {
+  const cached = [{ thread_id: 'cached', title: '已有会话', backend: 'remote', workspace_dir: '/work' }]
+  const html = renderSidebar(status('ready'), cached, 'open')
+  assert.ok(!html.includes('查看进度') && !html.includes('已连接'))
+  assert.match(html, />work</)
+  assert.match(html, />已有会话</)
 })
 
 test('each connected empty machine has its own new-chat entry next to its name', () => {
   const html = renderSidebar([status('ready'), status('ready', { id: '第二台机器' })], [], 'open')
+  assert.ok(!html.includes('查看进度') && !html.includes('已连接'))
   const first = html.indexOf('还没有会话 · 点此新建')
   assert.ok(html.indexOf('工作服务器') < first && first < html.indexOf('第二台机器'))
   assert.equal((html.match(/还没有会话 · 点此新建/g) || []).length, 2)
@@ -93,6 +112,11 @@ test('the shared connection body follows preparation, reconnect, success and fai
     assert.ok(html.includes(step))
     assert.ok(!html.includes('ssh-host-summary'), 'Settings already shows the host row')
   }
+  const recovering = status('reconnecting', { message: 'SSH channel closed' })
+  assert.match(renderSidebar(recovering, [], 'closed'), />连接中</)
+  const progress = renderProgress(recovering)
+  assert.match(progress, /等待自动重连/)
+  assert.match(progress, /SSH channel closed/)
   const ready = renderProgress(status('ready'))
   assert.ok(ready.includes('远端 Lumi 已就绪'))
   assert.ok(!ready.includes('aria-current="step"'))

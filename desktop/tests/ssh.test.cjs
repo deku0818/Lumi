@@ -312,6 +312,23 @@ test('disconnect resolves a pending preparation question before awaiting the ope
   await manager.close()
 })
 
+test('SSH recovery exposes the pending retry and keeps the disconnect reason', async () => {
+  const { SshManager } = require('../electron/ssh-manager.cjs')
+  const states = []
+  const manager = new SshManager({ emit: state => states.push(state) })
+  try {
+    manager.state('remote', 'offline', 'SSH channel closed')
+    manager.recover({ id: 'remote' }, {})
+    assert.equal(states.at(-1).phase, 'reconnecting')
+    assert.equal(states.at(-1).message, 'SSH channel closed')
+    await manager.disconnect('remote')
+    assert.equal(states.at(-1).phase, 'offline')
+    assert.equal(manager.recoveries.size, 0)
+  } finally {
+    await manager.close()
+  }
+})
+
 test('renderer navigation cancels an opening SSH channel without starting a late remote session', async () => {
   const {EventEmitter}=require('node:events')
   const {SshManager}=require('../electron/ssh-manager.cjs')

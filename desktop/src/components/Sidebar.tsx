@@ -21,13 +21,12 @@ import {
   Trash2,
   User,
   Users,
-  WifiOff,
   X,
 } from 'lucide-react'
 import { useUpdateState } from '../update'
-import { MachineIcon, MachineMark, ReconnectButton, useMachineConn, useMachineSsh, useMachineStatus, type MachineMarker } from './MachineTabs'
-import { StatusDot } from './SettingsKit'
-import type { ChannelInfo, ConnState, Machine, SessionMeta, SshStatus } from '../types'
+import { MachineIcon, MachineMark, useMachineConn, type MachineMarker } from './MachineTabs'
+import { MachineConnection } from './MachineConnection'
+import type { ChannelInfo, ConnState, Machine, SessionMeta } from '../types'
 import { basename, botOfThread, machineColor, machineName, sessionKey, beOf, timeAgo, FLOAT_GAP } from '@/lib/utils'
 import { useI18n, LANGS } from '../i18n'
 import {
@@ -186,7 +185,6 @@ export const Sidebar = memo(function Sidebar({
 }) {
   const { t } = useI18n()
   const machineConn = useMachineConn()
-  const ssh = useMachineSsh()
   const [search, setSearch] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
@@ -304,37 +302,6 @@ export const Sidebar = memo(function Sidebar({
     )
   }
 
-  // 没有任何项目组的机器才需要一行占位：离线 / 确凿空态 / 连接中（有组的机器由组头图标说明身份）
-  const renderMachinePlaceholder = (m: Machine) => {
-    const cn = machineConn[m.id]
-    const offline = cn === 'closed' || cn === 'failed'
-    const head = (
-      <div className="flex items-center gap-1.5 pl-1 pt-2.5 pb-1 text-xs text-muted-foreground/80">
-        <MachineIcon id={m.id} size={14} />
-        <span className="min-w-0 truncate">{m.name}</span>
-      </div>
-    )
-    return (
-      <div key={m.id}>
-        {multi && head}
-        {offline ? (
-          // 离线（重连耗尽/退避中）：建会话无意义，改显示离线占位 + 重连
-          <div className="flex flex-col items-center gap-2 px-3 py-4 text-center">
-            <WifiOff size={22} className="text-separator" />
-            <span className="text-xs text-muted-foreground">{t('sidebar.offline')}</span>
-            <ReconnectButton id={m.id} label={t('sidebar.reconnect')} />
-          </div>
-        ) : cn === 'open' && loadedBackends[m.id] ? (
-          // 确凿的空态：连接就绪且该机器的列表成功返回过（未返回前显示连接中，
-          // 别把「首拉还没到手/失败」渲染成「没有会话」）
-          <EmptyMachineLink onClick={() => onNewChat(m.id)} />
-        ) : (
-          <div className="px-3 py-1.5 text-xs text-muted-foreground/60 animate-pulse">{t('common.connecting')}</div>
-        )}
-      </div>
-    )
-  }
-
   // 置顶段 + 项目组（跨机器按最近活跃排序）+ 无项目组机器的占位。
   const groups = visibleMachines
     .flatMap((m) => projectGroupsFor(sessions, m.id))
@@ -345,13 +312,8 @@ export const Sidebar = memo(function Sidebar({
   const noMatch = query && !pinned.length && !projects.length
   const content = (
     <>
-      {visibleMachines.filter(m => ssh[m.id]).map(m => (
-        <SshMachineRow
-          key={m.id}
-          machine={m}
-          phase={ssh[m.id].phase}
-          onNewChat={!query && loadedBackends[m.id] && !withGroups.has(m.id) ? () => onNewChat(m.id) : undefined}
-        />
+      {visibleMachines.map(machine => (
+        <MachineConnection key={machine.id} machine={machine} focusSidebar={() => searchRef.current?.focus()} />
       ))}
       {pinned.length > 0 && (
         <>
@@ -360,7 +322,17 @@ export const Sidebar = memo(function Sidebar({
         </>
       )}
       {noMatch ? <div className="px-3 py-3 text-center text-xs text-muted-foreground">{t('sidebar.noMatch')}</div> : projects}
-      {!query && visibleMachines.filter((m) => !withGroups.has(m.id) && !ssh[m.id]).map(renderMachinePlaceholder)}
+      {!query && visibleMachines.filter(m => machineConn[m.id] === 'open' && !withGroups.has(m.id)).map(m => (
+        <div key={m.id}>
+          {multi && <div className="flex items-center gap-1.5 pl-1 pt-2.5 pb-1 text-xs text-muted-foreground/80">
+            <MachineIcon id={m.id} size={14} />
+            <span className="truncate">{m.name}</span>
+          </div>}
+          {loadedBackends[m.id]
+            ? <EmptyMachineLink onClick={() => onNewChat(m.id)} />
+            : <div className="px-3 py-1.5 text-xs text-muted-foreground">{t('chat.loading')}</div>}
+        </div>
+      ))}
     </>
   )
 
@@ -459,42 +431,6 @@ function EmptyMachineLink({ onClick }: { onClick: () => void }) {
     <button onClick={onClick} className="w-full text-left px-3 py-1.5 text-xs text-muted-foreground/60 hover:text-ink transition">
       {t('sidebar.noSessionsNew')}
     </button>
-  )
-}
-
-const machineStatusLabels = {
-  connected: { tone: 'ok', label: 'sidebar.connected' },
-  stopped: { tone: 'error', label: 'sidebar.disconnected' },
-  retrying: { tone: 'warn', label: 'sidebar.connecting' },
-} as const
-
-function SshMachineRow({ machine, phase, onNewChat }: {
-  machine: Machine
-  phase: SshStatus['phase']
-  onNewChat?: () => void
-}) {
-  const { t } = useI18n()
-  const { state, action } = useMachineStatus(machine.id)
-  const { tone, label } = machineStatusLabels[state]
-  const title = action?.label === 'ssh.viewProgress' ? `${t('ssh.state.' + phase)} · ${t(action.label)}`
-    : action && t(action.label)
-  return (
-    <div className="mb-2">
-      <button
-        disabled={!action}
-        onClick={action?.run}
-        title={title}
-        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-ink enabled:hover:bg-surface"
-      >
-        <MachineMark id={machine.id} size={14} />
-        <span className="truncate">{machine.name}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-          <StatusDot tone={tone} />
-          {t(label)}
-        </span>
-      </button>
-      {state === 'connected' && onNewChat && <EmptyMachineLink onClick={onNewChat} />}
-    </div>
   )
 }
 

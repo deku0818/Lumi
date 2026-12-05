@@ -920,9 +920,9 @@ export default function App() {
   const syncBackends = useCallback(async () => {
     const data = await window.lumi.backends?.list()
     // 全量（含已禁用）入 machines：machineColor 按数组下标取色，删项会让其余机器串色
-    const list = [
+    const list: Machine[] = [
       { id: 'local', name: '本地', enabled: true },
-      ...(data?.remotes ?? []).map((r) => ({ id: r.id, name: r.name || r.host, enabled: r.enabled !== false })),
+      ...(data?.remotes ?? []).map((r) => ({ ...r, name: r.name || r.host })),
     ]
     setMachines(list)
     // 仅对启用的机器开控制连接；禁用的（含本次刚关掉的）一并断开
@@ -1976,8 +1976,12 @@ export default function App() {
   const railDot = (railSessionVisible && hasRunningBg) || hasLiveCronRun
 
   const machinesCtx = useMemo(
-    () => ({ machines, conn: machineConn, err: machineErr, reconnect: reconnectMachine, ssh: sshStatuses, openConnection: openConnectionSettings }),
-    [machines, machineConn, machineErr, reconnectMachine, sshStatuses, openConnectionSettings],
+    () => ({
+      machines, conn: machineConn, err: machineErr, ssh: sshStatuses,
+      openConnection: openConnectionSettings,
+      reconnect: openControlConn,
+    }),
+    [machines, machineConn, machineErr, sshStatuses, openConnectionSettings, openControlConn],
   )
 
   function renderMainContent(): ReactNode {

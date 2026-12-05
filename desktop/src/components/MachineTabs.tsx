@@ -46,8 +46,8 @@ function ConnectionProgressLink({ id }: { id: string }) {
 // 才是真的停了，此时才给「重新连接」。
 type ScopeState = 'connected' | 'retrying' | 'stopped'
 
-export function useMachine(id: string): { scope: ScopeState; error: ConnError } {
-  const { conn, err } = useContext(Ctx)
+export function useMachine(id: string) {
+  const { conn, err, reconnect } = useContext(Ctx)
   const state = conn[id]
   const error = err[id] ?? ''
   const scope: ScopeState =
@@ -56,18 +56,19 @@ export function useMachine(id: string): { scope: ScopeState; error: ConnError } 
       : state === 'failed' || (state === 'closed' && error === 'auth')
         ? 'stopped'
         : 'retrying'
-  return { scope, error }
+  return { scope, error, connection: state, retry: scope === 'stopped' ? () => reconnect(id) : undefined }
 }
 
 type ConnectionAction = { label: 'ssh.viewProgress' | 'machines.reconnect'; run: () => void }
 
 export function useMachineStatus(id: string): { state: ScopeState; auth: boolean; action?: ConnectionAction } {
-  const { scope, error } = useMachine(id)
-  const { ssh, openConnection, reconnect } = useContext(Ctx)
+  const { scope, error, retry } = useMachine(id)
+  const { ssh, openConnection } = useContext(Ctx)
   const status = ssh[id]
-  if (status && (scope === 'connected' || status.phase !== 'ready')) {
+  if (scope === 'connected') return { state: scope, auth: false }
+  if (status && status.phase !== 'ready') {
     return {
-      state: scope === 'connected' ? scope : sshBusy(status) ? 'retrying' : 'stopped',
+      state: sshBusy(status) ? 'retrying' : 'stopped',
       auth: false,
       action: { label: 'ssh.viewProgress', run: () => openConnection(id) },
     }
@@ -75,7 +76,7 @@ export function useMachineStatus(id: string): { state: ScopeState; auth: boolean
   return {
     state: scope,
     auth: scope === 'stopped' && error === 'auth',
-    action: scope === 'stopped' ? { label: 'machines.reconnect', run: () => reconnect(id) } : undefined,
+    action: retry && { label: 'machines.reconnect', run: retry },
   }
 }
 
