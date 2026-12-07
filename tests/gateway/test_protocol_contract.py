@@ -64,6 +64,7 @@ def test_event_payload_keys_match_source_of_truth():
                 "active": True,
                 "files": ["/project/note.txt"],
                 "fork_point": {"message_id": "m", "checkpoint_id": "cp"},
+                "discard_current": True,
             },
             error="e",
             is_error=True,

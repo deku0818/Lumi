@@ -1850,8 +1850,8 @@ export default function App() {
         if (reply && lastKey) map.set(lastKey, reply) // 收尾上一轮
         reply = null
         lastKey = null
-      } else if (kind !== 'notice' && kind !== 'retry') {
-        // 助手文字/工具才能锚定复制按钮；错误气泡(notice)/重试提示跳过，不占锚点
+      } else if (kind !== 'notice') {
+        // 助手文字/工具才能锚定复制按钮；错误气泡不占锚点
         lastKey = segKey(seg)
         if (seg.kind === 'item' && seg.item.kind === 'assistant' && seg.item.text) {
           reply = seg.item
@@ -2137,6 +2137,7 @@ export default function App() {
                       streaming={streaming}
                       thinkingText={thinkingText}
                       compacting={compacting}
+                      retrying={cur?.retrying}
                       backgroundCount={runningBgCount}
                       onOpenTasks={() => {
                         if (previewExpanded) dispatchPreview({ type: 'toggle-expanded' })

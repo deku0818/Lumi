@@ -20,6 +20,7 @@ from lumi.agents.core.hooks import HookContext, dispatch_hooks, has_hooks
 from lumi.agents.core.inbox import LUMI_INJECT_EVENT
 from lumi.agents.core.meta_message import (
     INTERJECTION_KEY,
+    reminder_human_message,
     should_show_human_message,
     visible_user_text,
 )
@@ -59,6 +60,13 @@ from lumi.models.provider_store import resolve, resolve_pointer
 from lumi.utils.config import GlobalConfigManager, get_config
 from lumi.utils.logger import logger
 from lumi.utils.sizing import context_window_tokens
+
+MAX_OUTPUT_LIMIT_RETRIES = 4
+_OUTPUT_LIMIT_REMINDER = "<system-reminder>上一次模型响应达到单次输出上限导致中断，请继续任务</system-reminder>"
+
+
+class OutputLimitError(RuntimeError):
+    pass
 
 
 async def call_model(
@@ -106,10 +114,24 @@ async def call_model(
         else:
             transformed_messages.append(m)
 
-    # 失败不在此拦，交给节点级 error_handler（见 on_call_model_error）
+    output_retry = state.get("output_retry")
+    retries = output_retry["count"] if output_retry else 0
+    retry_pending = output_retry is not None and output_retry["pending"]
+    if retry_pending:
+        transformed_messages.append(reminder_human_message(_OUTPUT_LIMIT_REMINDER))
+
     response = await _invoke_validated(chain, transformed_messages)
+    if response is None:
+        if retries >= MAX_OUTPUT_LIMIT_RETRIES:
+            raise OutputLimitError(
+                f"达到单次输出上限，自动继续 {retries} 次后仍未完成。"
+            )
+        await adispatch_custom_event(LUMI_MODEL_RETRY_EVENT, {})
+        return {"output_retry": {"count": retries + 1, "pending": True}}
 
     update: dict = {"messages": [response]}
+    if retry_pending:
+        update["output_retry"] = {"count": retries, "pending": False}
     if state.get("ptl_retry"):
         update["ptl_retry"] = False  # 压缩重试成功，恢复下一次 PTL 的压缩机会
     return update
@@ -117,6 +139,19 @@ async def call_model(
 
 # astream_events 中浮现该名的 on_custom_event 即一次丢弃重试；bridge 据此 yield message.retry。
 LUMI_MODEL_RETRY_EVENT = "lumi_model_retry"
+
+
+def _output_was_truncated(response: AIMessage) -> bool:
+    metadata = response.response_metadata
+    incomplete = metadata.get("incomplete_details")
+    return (
+        metadata.get("finish_reason") in ("length", "MAX_TOKENS")
+        or metadata.get("stop_reason") == "max_tokens"
+        or (
+            isinstance(incomplete, dict)
+            and incomplete.get("reason") == "max_output_tokens"
+        )
+    )
 
 
 async def on_call_model_error(state: LumiAgentState, error: NodeError) -> Command:
@@ -138,27 +173,28 @@ async def on_call_model_error(state: LumiAgentState, error: NodeError) -> Comman
     return Command(goto="Compact", update={"ptl_retry": True})
 
 
-async def _invoke_validated(chain, messages: list) -> AIMessage:
-    """调模型并校验 tool_calls 协议字段：畸形响应不落库，重试一次后兜底剔除。
+async def _invoke_validated(chain, messages: list) -> AIMessage | None:
+    """截断响应交给图内续跑；缺 id/name 的调用重试一次后剔除。"""
+    retried_malformed = False
+    while True:
+        response = await chain.ainvoke({"messages": messages})
+        if _output_was_truncated(response):
+            return None
 
-    流式聚合偶发吐出缺 id / name 的空壳 tool_call（客户现场：qwen 一轮输出畸变），
-    落库后配对 ToolMessage 与回传模型 API 都会炸，且会永久污染 checkpoint。此时响应
-    尚未进 state，重试是零污染的；先发 retry 事件让前端清掉本轮已流出的文本。重试
-    仍畸形则剔掉空壳照常返回（最坏是这轮没调工具），并把原始 tool_calls 打进日志定性。
-    """
-    response = await chain.ainvoke({"messages": messages})
-    if not any(map(is_malformed_tool_call, response.tool_calls)):
-        return response
-    logger.warning(
-        "[CallModel] 模型输出畸形 tool_calls，丢弃重试: %r", response.tool_calls
-    )
-    await adispatch_custom_event(LUMI_MODEL_RETRY_EVENT, {})
-    response = await chain.ainvoke({"messages": messages})
-    kept = [tc for tc in response.tool_calls if not is_malformed_tool_call(tc)]
-    if len(kept) != len(response.tool_calls):
-        logger.error("[CallModel] 重试仍畸形，剔除空壳兜底: %r", response.tool_calls)
-        response.tool_calls = kept
-    return response
+        kept = [tc for tc in response.tool_calls if not is_malformed_tool_call(tc)]
+        if len(kept) == len(response.tool_calls):
+            return response
+        if retried_malformed:
+            logger.error(
+                "[CallModel] 重试仍畸形，剔除空壳兜底: %r", response.tool_calls
+            )
+            return response.model_copy(update={"tool_calls": kept})
+
+        logger.warning(
+            "[CallModel] 模型输出畸形 tool_calls，丢弃重试: %r", response.tool_calls
+        )
+        await adispatch_custom_event(LUMI_MODEL_RETRY_EVENT, {})
+        retried_malformed = True
 
 
 def _cmd_messages(cmd: Command) -> list:
@@ -463,6 +499,9 @@ async def on_agent_stop(
 
 def is_use_tool(state: LumiAgentState, runtime: Runtime[LumiAgentContext]) -> str:
     """有工具调用就进入执行器，权限在执行器内逐个判定。"""
+    output_retry = state.get("output_retry")
+    if output_retry and output_retry["pending"]:
+        return "CallModel"
     return "ToolExecutor" if state["messages"][-1].tool_calls else "OnAgentStop"
 
 
@@ -872,6 +911,10 @@ async def preprocess_messages(
     """
     messages = state["messages"]
     updates: dict = {}
+
+    # PTL 强制压缩也经过本节点，仍属于原轮。
+    if not state.get("ptl_retry") and state.get("output_retry"):
+        updates["output_retry"] = None
 
     # 重置工具取消标记
     if state.get("tool_cancelled"):

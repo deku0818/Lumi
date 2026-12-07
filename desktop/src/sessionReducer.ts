@@ -57,6 +57,7 @@ export type SessionState = {
   model?: ActiveModel
   // 历史压缩进行中（Compact 内部摘要调用期间为 true）；展示「正在压缩对话」指示
   compacting?: boolean
+  retrying: boolean
   // 本次模型调用开始时的 items 长度：message.retry 据此只回滚这一次调用流出的气泡，
   // 不误伤同一轮里更早迭代（已落库）的助手文字。message.start 每次调用都刷新。
   streamMark?: number
@@ -67,6 +68,7 @@ export const emptySession = (items: Item[] = []): SessionState => ({
   items,
   pending: [],
   running: false,
+  retrying: false,
   thinkingText: '',
   approval: [],
   clarify: [],
@@ -161,21 +163,16 @@ function finishStreaming(items: Item[], messageId?: string): Item[] {
   )
 }
 
-// 轮次收尾：结束流式气泡 + 清掉只活在本轮的重试提示（complete/error 共用）。
-// 轮收尾：落定气泡 + 清掉可能残留的审批/澄清弹窗（stop / 切会话把挂起审批以拒绝收尾时
-// 不经 decide/resume 清理，靠这里兜底）。turn.complete 与 error 共用。
+// complete / error 共用：落定气泡，清理本轮的重试与交互状态。
 const endTurn = (s: SessionState): SessionState => ({
   ...s,
   running: false,
   compacting: false,
+  retrying: false,
   approval: [],
   clarify: [],
-  items: finishTurn(s.items),
+  items: finishStreaming(s.items),
 })
-
-function finishTurn(items: Item[]): Item[] {
-  return finishStreaming(items.filter((it) => it.kind !== 'retry'))
-}
 
 function attachForkPoint(items: Item[], point: ForkPoint | undefined): Item[] {
   if (!point) return items
@@ -440,7 +437,7 @@ export function reduceEvent(store: SessionStore, sid: SessionKey, ev: WireEvent,
     // message.start 不再预建空 assistant：模型直接调工具（无文字）时会留下空气泡，
     // 还会把相邻工具在 groupItems 里隔断。改由首个 message.delta 懒创建气泡。
     case 'message.delta':
-      n = { ...s, items: appendDelta(s.items, ev.payload.text ?? '') }
+      n = { ...s, retrying: false, items: appendDelta(s.items, ev.payload.text ?? '') }
       break
     case 'turn.start':
       // 开轮广播本轮用户消息 id：给最后一条尚未上锚的用户气泡补上（run.lock 保证
@@ -454,6 +451,7 @@ export function reduceEvent(store: SessionStore, sid: SessionKey, ev: WireEvent,
         historyRevision: (s.historyRevision ?? 0) + 1,
         model: ev.payload.message_id ? (s.model ?? defaultModel) : s.model,
         running: true,
+        retrying: false,
         runStart: s.running ? s.runStart : Date.now(),
       }
       break
@@ -477,12 +475,7 @@ export function reduceEvent(store: SessionStore, sid: SessionKey, ev: WireEvent,
       n = { ...s, items: finishStreaming(s.items, ev.payload.message_id), ctx: ctxFromUsage(ev.payload.usage) ?? s.ctx }
       break
     case 'message.retry':
-      // 后端丢弃了畸形响应重试：回滚本次调用流出的气泡，原位留一行提示
-      //（思考文本由下方统一收口清掉）
-      n = {
-        ...s,
-        items: [...s.items.slice(0, s.streamMark ?? s.items.length), { id: nid(), kind: 'retry' }],
-      }
+      n = { ...s, retrying: true, items: s.items.slice(0, s.streamMark) }
       break
     case 'tool.start': {
       const tcid = ev.payload.tool_call_id ?? ''
@@ -491,6 +484,7 @@ export function reduceEvent(store: SessionStore, sid: SessionKey, ev: WireEvent,
       if (tcid && s.items.some((it) => it.kind === 'tool' && it.toolCallId === tcid)) break
       n = {
         ...s,
+        retrying: false,
         items: [
           ...s.items,
           {
@@ -542,7 +536,7 @@ export function reduceEvent(store: SessionStore, sid: SessionKey, ev: WireEvent,
     }
     case 'error': {
       // 出错中断的流（bridge 只发 error、无 message.complete）也要收尾气泡 + 关弹窗
-      const ended = endTurn(s)
+      const ended = endTurn(ev.payload.discard_current ? { ...s, items: s.items.slice(0, s.streamMark) } : s)
       n = {
         ...ended,
         items: [...ended.items, { id: nid(), kind: 'notice', text: ev.payload.message }],

@@ -82,7 +82,10 @@ def _payload(evt: BridgeEvent) -> dict:
     if kind in (EventKind.CLARIFY, EventKind.APPROVAL):
         return evt.data or {}
     if kind == EventKind.ERROR:
-        return {"message": evt.error}
+        payload = {"message": evt.error}
+        if (evt.data or {}).get("discard_current"):
+            payload["discard_current"] = True
+        return payload
     return {}
 
 

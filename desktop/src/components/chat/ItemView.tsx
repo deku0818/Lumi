@@ -24,6 +24,7 @@ export function StatusIndicator({
   streaming,
   thinkingText,
   compacting,
+  retrying = false,
   backgroundCount = 0,
   onOpenTasks,
   failed = false,
@@ -36,6 +37,7 @@ export function StatusIndicator({
   streaming: boolean
   thinkingText: string
   compacting: boolean
+  retrying?: boolean
   backgroundCount?: number
   onOpenTasks?: () => void
   failed?: boolean
@@ -80,11 +82,13 @@ export function StatusIndicator({
           ? t('status.compacting')
           : runningTool
             ? description || t(toolStatusKey(runningTool.name))
-            : thinking
-              ? t('common.thinking')
-              : streaming
-                ? t('status.writing')
-                : t('status.working')
+            : retrying
+              ? t('status.regenerating')
+              : thinking
+                ? t('common.thinking')
+                : streaming
+                  ? t('status.writing')
+                  : t('status.working')
 
   return (
     <div className="mt-2">
@@ -119,18 +123,6 @@ export function StatusIndicator({
           {thinkingText}
         </pre>
       </Fold>
-    </div>
-  )
-}
-
-// 单独组件：useI18n 会订阅 i18n context，放进 memo 的 ItemView 会让整条历史随
-// context 更新重渲染（含 ReactMarkdown 重解析），故只让这一行订阅。
-function RetryHint() {
-  const { t } = useI18n()
-  return (
-    <div className="flex items-center gap-2.5 text-muted-foreground text-sm">
-      <span className="lumi-orb lumi-orb-idle" />
-      <span>{t('status.retried')}</span>
     </div>
   )
 }
@@ -234,9 +226,6 @@ export const ItemView = memo(function ItemView({
         <Markdown streaming={item.streaming} animateInitial={arriving && item.streaming}>{item.text}</Markdown>
       </div>
     )
-  }
-  if (item.kind === 'retry') {
-    return <RetryHint />
   }
   return (
     <div className="selectable flex items-start gap-2 text-sm text-error/80 bg-error/5 rounded-xl px-3.5 py-2.5">

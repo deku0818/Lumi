@@ -103,6 +103,7 @@ class LumiAgent:
             "CallModel",
             is_use_tool,
             {
+                "CallModel": "CallModel",
                 "ToolExecutor": "ToolExecutor",
                 "OnAgentStop": "OnAgentStop",
             },

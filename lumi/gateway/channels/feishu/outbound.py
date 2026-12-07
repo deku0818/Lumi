@@ -91,7 +91,12 @@ async def run_turn(
                 if approval_id:
                     bridge.resolve_approval(approval_id, ASK_CANCELLED)
             elif kind == EventKind.ERROR:
-                await streaming.end(chat_id, aborted=True, reply_to=reply_to)
+                await streaming.end(
+                    chat_id,
+                    aborted=True,
+                    reply_to=reply_to,
+                    discard_current=bool((evt.data or {}).get("discard_current")),
+                )
                 await channel.send_markdown(
                     chat_id,
                     str(evt.error),

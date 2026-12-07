@@ -209,6 +209,9 @@ class FeishuStreamBuf:
         """有新内容尚未渲染到卡片（按累积 text 长度判断）。"""
         return len(self.text) != self.rendered_len
 
+    def discard_current(self) -> None:
+        self.text = self.text[: self.committed]
+
 
 class FeishuStreaming:
     """每会话一张流式卡的状态机：正文 ``append``、忙碌行 ``tool_activity``、重试回滚
@@ -443,7 +446,7 @@ class FeishuStreaming:
         与工具状态同一条「进忙碌态」路径（建 buf / 建卡 / 起 spinner / 重渲染）。
         """
         buf = self._buf(chat_id)
-        buf.text = buf.text[: buf.committed]  # 只回滚被丢弃那次调用流出的正文
+        buf.discard_current()
         buf.busy = True
         buf.retrying = True
 
@@ -531,7 +534,12 @@ class FeishuStreaming:
         await self._push_update(buf, new_card, buf.text)
 
     async def end(
-        self, chat_id: str, *, aborted: bool, reply_to: str | None = None
+        self,
+        chat_id: str,
+        *,
+        aborted: bool,
+        reply_to: str | None = None,
+        discard_current: bool = False,
     ) -> None:
         """终态：flush 全量（抹掉忙碌状态行）+ 关流，卡上没有完整答案时降级普通卡。
 
@@ -549,6 +557,8 @@ class FeishuStreaming:
         had_status = buf.busy
         buf.active_tools.clear()
         buf.busy = False
+        if discard_current:
+            buf.discard_current()
         # 先 drain 掉在途 / pending 的节流更新，确保它们的 seq 都落在终态操作之前
         if buf.queue is not None:
             await buf.queue.drain()
@@ -561,7 +571,7 @@ class FeishuStreaming:
             return
         # 仍有未刷尾部，或还挂着忙碌状态行（had_status）时补最后一刷。
         final_ok = True
-        if had_status or (buf.text.strip() and buf.dirty):
+        if had_status or ((discard_current or buf.text.strip()) and buf.dirty):
             # 纯工具轮（无正文 token）：直接刷 buf.text="" 会经 _compose 回落成单空格，
             # 卡片定格成空白。无正文时落一个终态标记，让用户看到这轮已结束。
             final = (

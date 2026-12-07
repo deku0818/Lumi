@@ -97,6 +97,17 @@ async def test_clean_response_no_retry_no_event():
     assert result["messages"] == [ok]
 
 
+async def test_truncated_tool_calls_use_only_output_limit_retry():
+    cut = _bad_response("cut").model_copy(
+        update={"response_metadata": {"finish_reason": "length"}}
+    )
+    chain = SimpleNamespace(ainvoke=AsyncMock(return_value=cut))
+    result, dispatch = await _run(chain)
+    assert chain.ainvoke.await_count == 1
+    assert result == {"output_retry": {"count": 1, "pending": True}}
+    dispatch.assert_awaited_once_with(LUMI_MODEL_RETRY_EVENT, {})
+
+
 async def test_feishu_reset_clears_buffer_and_shows_retry_status():
     streaming = FeishuStreaming(SimpleNamespace(client=object()))
     pushed: list[str] = []

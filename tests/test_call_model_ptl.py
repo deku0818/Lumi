@@ -252,7 +252,8 @@ async def test_forced_compact_failure_passes_through_and_records_circuit():
 # ─────────────────────────── 整图回路 ───────────────────────────
 
 
-async def test_full_graph_ptl_roundtrip():
+@pytest.mark.parametrize("truncate_first", [False, True])
+async def test_full_graph_ptl_roundtrip(truncate_first):
     """真实拓扑走完整回路：CallModel PTL → error_handler 路由回 Compact 强制
     压缩 → PreprocessMessages → CallModel 重试成功 → OnAgentStop → END。
 
@@ -265,9 +266,13 @@ async def test_full_graph_ptl_roundtrip():
     from lumi.agents.core.state import LumiAgentContext
 
     ok = AIMessage(content="ok", id="resp")
-    chain = SimpleNamespace(
-        ainvoke=AsyncMock(side_effect=[PTLError("prompt is too long"), ok])
-    )
+    responses = [PTLError("prompt is too long"), ok]
+    if truncate_first:
+        responses.insert(
+            0,
+            AIMessage(content="partial", response_metadata={"finish_reason": "length"}),
+        )
+    chain = SimpleNamespace(ainvoke=AsyncMock(side_effect=responses))
     with (
         patch.object(nodes, "tool_call_chain", return_value=chain),
         patch.object(nodes, "get_config", return_value=_fake_config()),
@@ -298,8 +303,18 @@ async def test_full_graph_ptl_roundtrip():
             )
 
     assert stop_calls == [1]  # PTL 路由步没把 OnAgentStop 拉进来
-    assert chain.ainvoke.await_count == 2
+    assert chain.ainvoke.await_count == len(responses)
     assert result["ptl_retry"] is False
+    if truncate_first:
+        assert result["output_retry"] == {"count": 1, "pending": False}
+        reminder = (
+            "<system-reminder>上一次模型响应达到单次输出上限导致中断，请继续任务"
+            "</system-reminder>"
+        )
+        for call in chain.ainvoke.await_args_list[1:]:
+            assert [message.content for message in call.args[0]["messages"]].count(
+                reminder
+            ) == 1
     contents = [m.content for m in result["messages"]]
     # [carrier, 当前提问, 尾部 2 round, 重试响应]；头部历史已压缩
     assert "<compact>" in contents[0] and "COMPACT_TEXT" in contents[0]

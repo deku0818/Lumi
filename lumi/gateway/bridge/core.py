@@ -49,7 +49,11 @@ from lumi.agents.core.node_helpers.messages import (
     dangling_tool_calls,
     inject_text_into_message,
 )
-from lumi.agents.core.nodes import LUMI_MODEL_RETRY_EVENT, build_reject_messages
+from lumi.agents.core.nodes import (
+    LUMI_MODEL_RETRY_EVENT,
+    OutputLimitError,
+    build_reject_messages,
+)
 from lumi.agents.core.run_control import (
     register,
     unregister,
@@ -1390,6 +1394,11 @@ class AgentBridge:
         except asyncio.CancelledError:
             logger.info("[AgentBridge] 流式任务被取消")
             raise
+        except OutputLimitError as e:
+            self._reset_partial_buffer()
+            yield BridgeEvent(
+                kind=EventKind.ERROR, error=str(e), data={"discard_current": True}
+            )
         except Exception as e:
             err_type = type(e).__qualname__
             err_module = type(e).__module__ or ""
@@ -1550,7 +1559,8 @@ class AgentBridge:
             yield BridgeEvent(kind=EventKind.MESSAGE_INJECTED, data=event.get("data"))
 
         elif kind == "on_custom_event" and event.get("name") == LUMI_MODEL_RETRY_EVENT:
-            # 半截 buffer 无需在此清：重试那次调用的 on_chat_model_start 会重置
+            if not parent_id:
+                self._reset_partial_buffer()
             yield BridgeEvent(
                 kind=EventKind.MESSAGE_RETRY,
                 parent_run_id=parent_id,

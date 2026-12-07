@@ -25,6 +25,7 @@ import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
+from langchain_core.tools import tool
 
 from lumi.gateway.bridge import AgentBridge
 from lumi.gateway.bridge.core import EventKind
@@ -35,6 +36,7 @@ class ScriptedLLM(BaseChatModel):
 
     script: list[list[AIMessageChunk]] = []
     calls: int = 0
+    requests: list[list[BaseMessage]] = []
 
     @property
     def _llm_type(self) -> str:
@@ -50,6 +52,7 @@ class ScriptedLLM(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ):
+        self.requests.append(messages)
         step = self.script[min(self.calls, len(self.script) - 1)]
         self.calls += 1
         for chunk in step:
@@ -149,3 +152,74 @@ async def test_clean_response_streams_without_retry(tmp_path):
     kinds, _, messages = await _run([[_text("正常回答")]], tmp_path)
     assert "message.retry" not in kinds
     assert [m.content for m in messages if isinstance(m, AIMessage)] == ["正常回答"]
+
+
+async def test_output_limit_retries_survive_tools_and_interjection_then_reset(tmp_path):
+    def write_chunk(call_id, args, *, truncated=False):
+        return AIMessageChunk(
+            content="未完成的回复" if truncated else "",
+            response_metadata={"finish_reason": "length"} if truncated else {},
+            tool_call_chunks=[
+                {"id": call_id, "name": "write", "args": args, "index": 0}
+            ],
+        )
+
+    cut = [write_chunk("partial", '{"content":"半截', truncated=True)]
+    full = [write_chunk("complete", '{"content":"完整"}')]
+    model = ScriptedLLM(
+        script=[cut, cut, full, cut, cut, cut, *([cut] * 4), [_text("第二轮完成")]]
+    )
+    executed = []
+    bridge = AgentBridge()
+
+    @tool
+    async def write(content: str) -> str:
+        """写入报告。"""
+        executed.append(content)
+        await bridge.interject("补充一条要求。", message_id="interjection")
+        return "写入成功"
+
+    async def build_tools(self, wait_mcp=False):
+        return [write]
+
+    try:
+        with (
+            patch("lumi.models.chain.create_llm", return_value=model),
+            patch.object(AgentBridge, "_build_tools", new=build_tools),
+        ):
+            await bridge.initialize(project_dir=str(tmp_path), interactive=False)
+            first = [
+                evt
+                async for evt in bridge.stream_response(
+                    "写报告", tool_mode="privileged"
+                )
+            ]
+            assert model.calls == 6
+            assert executed == ["完整"]
+            assert (
+                len([evt for evt in first if evt.kind == EventKind.MESSAGE_RETRY]) == 4
+            )
+            assert any(evt.kind == EventKind.MESSAGE_INJECTED for evt in first)
+            assert first[-1].kind == EventKind.ERROR
+            assert first[-1].data == {"discard_current": True}
+            for index in (1, 2, 4, 5):
+                assert model.requests[index][-1].content == (
+                    "<system-reminder>上一次模型响应达到单次输出上限导致中断，请继续任务"
+                    "</system-reminder>"
+                )
+            snapshot = await bridge.graph.aget_state(bridge._config)
+            assert all(
+                call["id"] != "partial"
+                for message in snapshot.values["messages"]
+                if isinstance(message, AIMessage)
+                for call in message.tool_calls
+            )
+
+            second = [evt async for evt in bridge.stream_response("继续")]
+            assert model.calls == 11
+            assert (
+                len([evt for evt in second if evt.kind == EventKind.MESSAGE_RETRY]) == 4
+            )
+            assert second[-1].kind == EventKind.TURN_COMPLETE
+    finally:
+        await bridge.close()

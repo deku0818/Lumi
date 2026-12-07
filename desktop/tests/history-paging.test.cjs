@@ -73,8 +73,34 @@ test('retry after prepending rolls back only the in-flight response', () => {
   state = event(state, 'message.delta', { text: 'discard this response' })
   state = prependHistory(state, snapshot([user(1), assistant(1)], null))
   state = event(state, 'message.retry')
-  assert.deepEqual(plain(state.items.slice(0, 3).map(it => it.id)), ['h1:user:0','a1:assistant','h2:user:0'])
-  assert.equal(state.items.at(-1).kind, 'retry')
+  assert.deepEqual(plain(state.items.map(it => it.id)), ['h1:user:0','a1:assistant','h2:user:0'])
+  assert.equal(state.retrying, true)
+})
+
+test('output retries stay in status, and exhaustion rolls back the final partial response', () => {
+  const model = { model: 'fake', provider: '' }
+  let state = emptySession()
+  const event = (type, payload = {}) => {
+    state = reduceEvent({ session: state }, 'session', { type, payload }, model).session
+  }
+  event('turn.start')
+  event('tool.start', { name: 'read', tool_call_id: 'read' })
+  event('tool.complete', { tool_call_id: 'read' })
+  for (let i = 0; i < 4; i++) {
+    event('message.start')
+    event('message.delta', { text: 'partial' })
+    event('message.complete')
+    event('message.retry')
+    assert.equal(state.retrying, true)
+    assert.deepEqual(plain(state.items.map(it => it.kind)), ['tool'])
+  }
+  event('message.start')
+  event('message.delta', { text: 'final partial' })
+  event('error', { message: 'limit', discard_current: true })
+  assert.equal(state.retrying, false)
+  assert.equal(state.running, false)
+  assert.deepEqual(plain(state.items.map(it => it.kind)), ['tool', 'notice'])
+  assert.equal(state.items.at(-1).text, 'limit')
 })
 
 test('a stale page cannot restore deleted future messages after edit or reconnect', () => {

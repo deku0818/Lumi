@@ -6,15 +6,18 @@ Lumi 的主对话由 `lumi/agents/core/graph.py` 中的 `LumiAgent` 装配 LangG
 
 ```text
 START → Compact → PreprocessMessages → CallModel
+                                       ├─ 输出截断且可续跑 → CallModel
                                        ├─ 有工具 → ToolExecutor → CallModel / END
                                        └─ 无工具 → OnAgentStop → END / CallModel
 CallModel 的 prompt-too-long 异常 → Compact → 正常拓扑重试
 OfflineFlush → END（无入边，仅作离线写回锚点）
 ```
 
-`is_use_tool()` 只区分有无工具。权限判断、AI 或人工审批和工具执行都在 `ToolExecutor` 内逐个进行，图中只注册当前节点。
+`is_use_tool()` 优先检查是否需要续跑，再按有无工具路由。权限判断、AI 或人工审批和工具执行都在 `ToolExecutor` 内逐个进行，图中只注册当前节点。
 
-`LumiAgentState` 保存 messages、结构化输出、终止标记、PTL 重试标记与委派深度。messages 使用 `DeltaChannel`，每 100 次更新存完整快照，其余保存增量。工具审批模式、模型连接、系统提示词、权限引擎、Broker 和项目目录放在 `LumiAgentContext`，由 `Runtime` 传入节点。`tool_mode` 不在 state 中，支持运行时切换。
+`LumiAgentState` 保存 messages、结构化输出、终止标记、输出续跑状态、PTL 重试标记与委派深度。messages 使用 `DeltaChannel`，每 100 次更新存完整快照，其余保存增量。工具审批模式、模型连接、系统提示词、权限引擎、Broker 和项目目录放在 `LumiAgentContext`，由 `Runtime` 传入节点。`tool_mode` 不在 state 中，支持运行时切换。
+
+模型达到单次输出上限时，截断的响应会被丢弃，下一次模型请求追加续跑提醒。每轮用户请求最多自动续跑 4 次，工具迭代、轮内插话和 PTL 压缩都保留已用次数。额度耗尽时，网关通知客户端回滚当前模型调用的流式内容并结束本轮。
 
 `__structured_output__` 是注册的真工具：参数通过 JSON Schema 校验，成功写入结构化结果，失败以工具结果交模型修正。Stop hook 可提醒模型补交结构化输出；连续失败和拉回次数均有上限。见 [Hooks](hooks.md)。
 

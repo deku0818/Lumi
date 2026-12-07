@@ -66,7 +66,7 @@ export interface WireEventPayloads {
     tool_calls: ToolCallBrief[]
   }
   'turn.complete': { usage?: Usage; fork_point?: ForkPoint }
-  error: { message: string }
+  error: { message: string; discard_current?: boolean }
   'cron.result': {
     job_id: string
     job_name: string
@@ -174,8 +174,6 @@ export type Item =
       outTok?: number
     }
   | { id: string | number; kind: 'notice'; text: string }
-  // 后端丢弃畸形响应重试后的本轮提示（message.retry）：轮结束即清，不进历史
-  | { id: string | number; kind: 'retry' }
 
 export type ToolItem = Extract<Item, { kind: 'tool' }>
 
