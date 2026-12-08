@@ -25,17 +25,16 @@ async function browserFixture() {
     stdin: { resolveDir: root, loader: 'tsx', contents: `
       import {useState} from 'react'; import {createRoot} from 'react-dom/client';
       import {PreviewWindow} from './src/components/PreviewWindow';
+      import {ToolDock,useToolDock} from './src/components/ToolDock';
       import {WorkspaceWindow} from './src/components/WorkspaceWindow';
       import {useResizableWidth} from './src/components/ResizeHandle';
-      window.lumi={};
+      window.lumi={readText:async()=>'Interactive HTML'};
       const files=['page','portrait','wide','square'].map(name=>({path:'/'+name+(name==='page'?'.html':'.svg'),kind:name==='page'?'file':'image'}));
       const noop=()=>{};
-      function Fixture(){const [mode,setMode]=useState('page');const [open,setOpen]=useState(true);const width=useResizableWidth('preview-test-width',440,360,920);
-        Object.assign(window,{__fixture:{mode,choose:setMode,show:setOpen}});
-        return <WorkspaceWindow {...width} open={open} expanded={false}>
-          <PreviewWindow files={files} activePath={'/'+mode+(mode==='page'?'.html':'.svg')} expanded={false} remote={false}
-            onSelect={path=>setMode(path.slice(1).split('.')[0])} onCloseTab={noop} onClose={noop} onToggleExpanded={noop}/>
-        </WorkspaceWindow>}
+      function Fixture(){const [mode,setMode]=useState(null);const [open,setOpen]=useState(true);const width=useResizableWidth('preview-test-width',440,360,920);const dock=useToolDock();
+        Object.assign(window,{__fixture:{mode,choose:setMode,show:setOpen,focus:dock.focus}});
+        return <div style={{height:'100vh',display:'flex',justifyContent:'flex-end'}}><WorkspaceWindow {...width} open={open}><ToolDock dock={dock} activityCount={0}>{{files:<PreviewWindow files={mode?files:[]} activePath={mode?'/'+mode+(mode==='page'?'.html':'.svg'):null} remote={false}
+            projectRoot='' visible={open} onOpen={noop} onSelect={path=>setMode(path.slice(1).split('.')[0])} onCloseTab={noop}/>,term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div>}
       createRoot(document.getElementById('root')).render(<Fixture/>);` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' },
     define: { 'process.env.NODE_ENV': '"production"' },
@@ -51,12 +50,27 @@ async function browserFixture() {
   const wait = async code => { for (let i = 0; i < 100; i++) { if (await run(code)) return; await pause(30) } throw Error('Timed out: ' + code) }
   await win.loadFile(entry)
   await run(outputFiles[0].text)
+  await wait('!!document.querySelector(".file-preview-empty") && !!document.querySelector(".tree-side")')
+  const splitEmpty = await run(`(()=>{
+    const preview=document.querySelector('.file-preview-empty').getBoundingClientRect()
+    const tree=document.querySelector('.tree-side').getBoundingClientRect()
+    return preview.width>tree.width && Math.abs(preview.right-tree.left)<1
+  })()`)
+  await run(`document.querySelector('[title="dock.maximize"]').click()`)
+  await wait('!!window.__fixture.focus')
+  const escape=handled=>run(`(()=>{const e=new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true});if(${handled})e.preventDefault();document.querySelector('.tool-dock').dispatchEvent(e)})()`)
+  await escape(true); await pause(30)
+  if (!await run('!!window.__fixture.focus')) throw Error('A consumed Escape closed the dock')
+  await escape(false); await wait('!window.__fixture.focus')
+  await run("window.__fixture.choose('page')")
+  await wait(`!!document.querySelector('[title="dock.render"]')`)
+  await run(`document.querySelector('[title="dock.render"]').click()`)
   await wait('!!document.querySelector("iframe")')
   await pause(250)
   await run('window.__fixture.show(false)')
-  const hidden = await run('getComputedStyle(document.querySelector(".preview-document[aria-hidden=false]")).visibility==="hidden" && getComputedStyle(document.querySelector("iframe")).visibility==="hidden"')
+  const hidden = await run('document.querySelector("iframe").getClientRects().length===0')
   await run('window.__fixture.show(true)')
-  const start = await run('(()=>{const r=document.querySelector(".workspace-window-resize > div").getBoundingClientRect();return{x:r.x+5,y:r.y+200}})()')
+  const start = await run('(()=>{const r=document.querySelector(".cursor-col-resize").getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+200}})()')
   win.webContents.debugger.attach('1.3')
   const input = event => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', event)
   await input({ type: 'mouseMoved', x: start.x, y: start.y })
@@ -66,10 +80,10 @@ async function browserFixture() {
   await pause(80)
   await input({ type: 'mouseReleased', x: start.x + 100, y: start.y, button: 'left', clickCount: 1 })
   await pause(250)
-  const drag = await run('({width:document.querySelector(".workspace-window").clientWidth,resizing:document.body.classList.contains("resizing-col"),pointer:getComputedStyle(document.querySelector("iframe")).pointerEvents})')
+  const drag = await run('({width:document.querySelector(".session-tools").clientWidth,resizing:document.body.classList.contains("resizing-col"),pointer:getComputedStyle(document.querySelector("iframe")).pointerEvents})')
   await input({ type: 'mouseMoved', x: 100, y: start.y })
   await pause(80)
-  drag.afterMove = await run('document.querySelector(".workspace-window").clientWidth')
+  drag.afterMove = await run('document.querySelector(".session-tools").clientWidth')
   win.webContents.debugger.detach()
   const images = []
   for (const [name, [naturalWidth]] of Object.entries(dimensions)) {
@@ -77,7 +91,7 @@ async function browserFixture() {
     await wait(`document.querySelector('.preview-document[aria-hidden=false] img')?.complete && document.querySelector('.preview-document[aria-hidden=false] img').naturalWidth===${naturalWidth}`)
     images.push(await run(`(()=>{const img=document.querySelector('.preview-document[aria-hidden=false] img'),v=document.querySelector('.preview-viewport'),r=img.getBoundingClientRect();return{name:${JSON.stringify(name)},width:r.width,height:r.height,viewportWidth:v.clientWidth,viewportHeight:v.clientHeight}})()`))
   }
-  console.log(RESULT + JSON.stringify({ hidden, during, drag, images }))
+  console.log(RESULT + JSON.stringify({ splitEmpty, hidden, during, drag, images }))
   win.destroy()
   app.quit()
 }
@@ -91,10 +105,11 @@ if (process.versions.electron) {
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
     try {
       const { stdout } = await require('node:util').promisify(require('node:child_process').execFile)(require('electron'), [__filename, directory], { env, timeout: 25000, maxBuffer: 1024 * 1024 })
-      const { hidden, during, drag, images } = JSON.parse(stdout.split('\n').find(line => line.startsWith(RESULT)).slice(RESULT.length))
+      const { splitEmpty, hidden, during, drag, images } = JSON.parse(stdout.split('\n').find(line => line.startsWith(RESULT)).slice(RESULT.length))
+      assert.equal(splitEmpty, true, 'The empty preview must reserve its reading area alongside the tree')
       assert.equal(hidden, true, 'The active document must inherit the closed window visibility')
       assert.equal(during, true, 'The parent must own drag events over iframe content')
-      assert.equal(drag.width, 364, 'Dragging right must narrow to the configured minimum plus its edge gap')
+      assert.equal(drag.width, 360, 'Dragging right must narrow to the configured minimum plus its edge gap')
       assert.equal(drag.resizing, false, 'Mouse release must clean up drag state')
       assert.equal(drag.pointer, 'auto', 'The HTML document must become interactive again')
       assert.equal(drag.afterMove, drag.width, 'Moving after release must not resize the pane')

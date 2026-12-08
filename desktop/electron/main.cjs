@@ -366,6 +366,12 @@ function createWindow() {
   // 只把网页 / 邮件链接交给系统打开：file:、自定义协议等交出去等于让远程后端下发的
   // 链接（如渠道体检的 fix_url）在本机启动任意程序
   const openSafe = (url) => /^(https?|mailto):/i.test(url) && shell.openExternal(url)
+  // Sandboxed preview frames receive their own keyboard events.
+  win.webContents.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape' && win.webContents.focusedFrame?.parent) {
+      sendMenuAction(win, 'exit-tool-fullscreen')
+    }
+  })
   win.webContents.setWindowOpenHandler(({ url }) => {
     openSafe(url)
     return { action: 'deny' }

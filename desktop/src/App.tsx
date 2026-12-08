@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Send,
   PanelLeft,
+  PanelRight, Terminal, Activity, MessagesSquare,
 } from 'lucide-react'
 import { getControlConnection, openChatConnection, restoreMachineConnections } from './gatewayConnections.ts'
 import { captureHistoryScroll, restoreHistoryScroll, type HistoryScrollAnchor } from './historyScroll.ts'
@@ -75,8 +76,9 @@ import { PreviewWindow } from './components/PreviewWindow.tsx'
 import { emptyPreviewState, previewReducer } from './lib/previewState.ts'
 import { CronPage } from './components/CronPage'
 import { RunsSection } from './components/CronRuns'
-import { RightRail } from './components/RightRail'
 import { WorkspaceWindow } from './components/WorkspaceWindow'
+import { ToolDock, ToolMenu, useToolDock } from './components/ToolDock'
+import type { Tool } from './lib/dockLayout'
 import { SubagentDetail, SubagentsSection } from './components/Subagents'
 import { useSubagents } from './hooks/useSubagents'
 import { ResizeHandle, usePersistedFlag, useResizableWidth } from './components/ResizeHandle'
@@ -202,18 +204,26 @@ export default function App() {
   // 主区视图：聊天 / 项目管理页 / 定时任务管理页 / 任务会话视图（某任务的某次执行对话 + Runs 侧栏）
   const [bgTasks, setBgTasks] = useState<BgTask[]>([]) // 后台任务全量快照（按 thread 过滤展示）
   const [preview, dispatchPreview] = useReducer(previewReducer, emptyPreviewState)
-  // 可拖拽边栏宽度（持久化）：左侧会话栏；右栏按是否有预览选择宽度
+  // 会话栏和工具栏分别记住宽度。
   const sidebarW = useResizableWidth('lumi-sidebar-width', 256, 200, 420)
   // 悬浮侧栏展开/收起（持久化）
   const [sidebarOpen, toggleSidebar] = usePersistedFlag('lumi-sidebar-open')
   // 统一右栏（执行记录/后台任务模块）开合：chat 与 cronjob 视图共用一份状态与宽度，
   // 收起在哪个视图都保持收起——对用户而言它是同一个部件
-  const [railOpen, toggleRail] = usePersistedFlag('lumi-rail-open')
-  // 与左侧栏同参（默认 256、拖拽 200-420），左右观感对称；键名带 v2 让早期 320 的
-  // 旧存值失效回默认（旧键 lumi-rail-width 未发布过，只存在于开发机）
-  const railW = useResizableWidth('lumi-rail-width-v2', 256, 200, 420)
-  const previewW = useResizableWidth('lumi-preview-width', 440, 360, 920)
+  const [railEnabled, toggleRail] = usePersistedFlag('lumi-rail-open')
+  const railW = useResizableWidth('lumi-workspace-width', 660, 260, 1100)
+  const dock = useToolDock()
+  const railOpen = railEnabled && dock.layout.root !== null
+  const { reveal, setFocus: setDockFocus } = dock
+  const revealTool = useCallback(
+    (tool: Tool) => {
+      reveal(tool)
+      if (!railEnabled) toggleRail()
+    },
+    [reveal, railEnabled, toggleRail],
+  )
   const [view, setView] = useState<'chat' | 'newchat' | 'projects' | 'project' | 'scheduled' | 'cronjob'>('newchat')
+  useEffect(() => { setDockFocus(null) }, [active, view, setDockFocus])
   // 项目主页当前查看的项目（view='project' 时有效）
   const [projectHome, setProjectHome] = useState<{ backend: string; path: string } | null>(null)
   // 模型菜单 / 斜杠命令 / 输入框连接态的目标：项目主页随主页（那里还没有会话），聊天页随
@@ -245,8 +255,30 @@ export default function App() {
   // cron 事件经 DesktopDelivery 广播到每条 WS 连接，多会话时同一结果会收到多次，按 key 去重
   const seenCronRef = useRef(new Set<string>())
   const connsRef = useRef<SessionTable<Gateway>>({})
-  const subagents = useSubagents(connsRef.current[active], active, keyThread(active), view === 'chat' || view === 'cronjob', railOpen && !(preview.owner === active && preview.expanded))
-  const { close: closeSubagent, select: selectSubagent, expanded: isSubagentExpanded, toggleExpanded: toggleSubagent } = subagents
+  const cronJobsRef = useLatest(cronJobs)
+  // 定时任务所属机器（操作/执行会话都路由到它）
+  const cronBackendOf = useCallback(
+    (jobId: string) => cronJobsRef.current.find((j) => j.id === jobId)?.backend || 'local',
+    [cronJobsRef],
+  )
+  // cron 视图里后台任务模块只在「当前会话确实是本任务的某次执行」时显示：任务还没跑过
+  // （run_threads 空）时 active 仍指向先前的聊天会话，不加此闸会把无关会话的后台任务
+  // 挂进 cron 右栏，停止/移除还真能杀错任务
+  const railSessionVisible =
+    view === 'chat' ||
+    (view === 'cronjob' &&
+      !!cronRunThread &&
+      keyThread(active) === cronRunThread &&
+      activeBackend === cronBackendOf(activeCronJob ?? ''))
+  const subagents = useSubagents(
+    connsRef.current[active],
+    active,
+    keyThread(active),
+    railSessionVisible,
+    railOpen && dock.visible('activity'),
+    railOpen && dock.visible('agent'),
+  )
+  const selectSubagent = subagents.select
   const activeRef = useLatest(active)
   // activate 调用序号：判废晚到的建连结果（openConnection 悬置期间用户切走后不回拽）
   const activationSeqRef = useRef(0)
@@ -268,10 +300,9 @@ export default function App() {
     [remoteBackend, activeGw],
   )
   const openPreview = useCallback(function openPreview(file: Artifact): void {
-    closeSubagent()
     dispatchPreview({ type: 'open', owner: activeRef.current, file })
-    if (!railOpen) toggleRail()
-  }, [railOpen, toggleRail, closeSubagent, activeRef])
+    revealTool('files')
+  }, [revealTool, activeRef])
   const closeAllPreviews = useCallback(function closeAllPreviews(): void {
     dispatchPreview({ type: 'close-all' })
   }, [])
@@ -281,17 +312,9 @@ export default function App() {
   const closePreviewTab = useCallback(function closePreviewTab(path: string): void {
     dispatchPreview({ type: 'close', path })
   }, [])
-  const togglePreviewExpanded = useCallback(function togglePreviewExpanded(): void {
-    dispatchPreview({ type: 'toggle-expanded' })
-  }, [])
-  const toggleRightRail = useCallback(function toggleRightRail(): void {
-    dispatchPreview({ type: 'shrink' })
-    toggleRail()
-  }, [toggleRail])
   const openImage = useCallback(function openImage(file: AttachedFile): void {
     openPreview({ ...file, kind: 'image' })
   }, [openPreview])
-  const cronJobsRef = useLatest(cronJobs)
   const scrollRef = useRef<HTMLDivElement>(null)
   const historyScrollRef = useRef<{ sid: SessionKey; anchor: HistoryScrollAnchor } | null>(null)
   const historyRequests = useRef(new Set<string>())
@@ -555,6 +578,9 @@ export default function App() {
     [activeRef, applySessionModel, handleEvent, storeRef],
   )
 
+  const showRail = view === 'chat' || (view === 'cronjob' && !!activeCronJob)
+  const dockFullscreen = showRail && railOpen && !!dock.focus
+
   // 贴底状态的唯一写入点：pinnedRef 供 layout effect / handler 同步读，showJump 是其渲染镜像，
   // 二者恒为反相——集中到一处保证不漂移。稳定引用，可安全进 effect/callback 依赖。
   const setPinned = useCallback((v: boolean) => {
@@ -571,6 +597,7 @@ export default function App() {
       setPinned(true)
     }
     const el = scrollRef.current
+    if (dockFullscreen) return
     const historyScroll = historyScrollRef.current
     if (el && historyScroll?.sid === active) {
       restoreHistoryScroll(el, historyScroll.anchor)
@@ -579,7 +606,7 @@ export default function App() {
     }
     historyScrollRef.current = null
     if (el?.clientHeight && pinnedRef.current) el.scrollTo({ top: el.scrollHeight })
-  }, [active, items, running, approval, clarify, thinkingText, setPinned, subagents.expanded])
+  }, [active, items, running, approval, clarify, thinkingText, setPinned, dockFullscreen])
 
   // 滚动判定贴底，带滞回：距底 > 80px 才放手并浮出浮钮，回到 < 30px 才重新贴底并收起。
   // 中间留死区，避免用户停在边界附近时抖动反复 mount/卸载浮钮（光环涟漪重复闪）。
@@ -658,16 +685,14 @@ export default function App() {
   const traditionalBgTasks = useMemo(() => activeBgTasks.filter(task => !task.subagent_id), [activeBgTasks])
   const runningBgCount = traditionalBgTasks.filter((tk) => tk.status === 'running').length
     + subagents.agents.filter(agent => agent.status !== 'idle').length
-  const hasRunningBg = runningBgCount > 0
-  const openSubagent = useCallback((id: string) => {
-    selectSubagent(id)
-    dispatchPreview({ type: 'shrink' })
-    if (!railOpen) toggleRail()
-  }, [selectSubagent, railOpen, toggleRail])
-  const toggleSubagentExpanded = useCallback(() => {
-    if (isSubagentExpanded && !railOpen) toggleRail()
-    toggleSubagent()
-  }, [isSubagentExpanded, toggleSubagent, railOpen, toggleRail])
+  const openSubagent = useCallback(
+    (id: string) => {
+      selectSubagent(id)
+      revealTool('agent')
+    },
+    [selectSubagent, revealTool],
+  )
+  const openActivity = useCallback(() => revealTool('activity'), [revealTool])
   const stopSubagent = async (agent: import('./types').SubagentSummary): Promise<void> => {
     const result = await connsRef.current[active]?.stopSubagent(agent.agent_id)
     if (!result?.stopped) throw new Error(t('subagent.stopFailed'))
@@ -746,6 +771,8 @@ export default function App() {
     const cursor = state?.historyCursor
     const gw = connsRef.current[sid]
     if (!cursor || !gw || historyRequests.current.has(sid)) return
+    const el = scrollRef.current
+    const anchorAtRequest = activeRef.current === sid && el?.clientHeight ? captureHistoryScroll(el) : null
     historyRequests.current.add(sid)
     setStore((store) => {
       const current = store[sid]
@@ -756,8 +783,11 @@ export default function App() {
       const page = await gw.loadHistory(keyThread(sid), cursor)
       if (storeRef.current[sid]?.historyCursor !== cursor || connsRef.current[sid] !== gw) return
       if (activeRef.current === sid && scrollRef.current) {
-        historyScrollRef.current = { sid, anchor: captureHistoryScroll(scrollRef.current) }
-        setPinned(false)
+        const anchor = scrollRef.current.clientHeight ? captureHistoryScroll(scrollRef.current) : anchorAtRequest
+        if (anchor) {
+          historyScrollRef.current = { sid, anchor }
+          setPinned(false)
+        }
       }
       setStore((store) => {
         const current = store[sid]
@@ -1250,11 +1280,13 @@ export default function App() {
     return window.lumi.onMenuAction?.((action) => {
       if (action === 'new-chat') startNewChat()
       if (action === 'settings') openSettings()
+      if (action === 'exit-tool-fullscreen') setDockFocus(null)
     })
-  }, [startNewChat, openSettings])
+  }, [startNewChat, openSettings, setDockFocus])
 
   const selectSession = useCallback(
     async (tid: string, backend = 'local') => {
+      setDockFocus(null)
       setView('chat')
       // 按 thread + backend 精确定位：飞书群在本地/远程 thread 同名，只按 thread 会选错机器
       if (sessionKey(backend, tid) !== activeRef.current) {
@@ -1262,7 +1294,7 @@ export default function App() {
         await activate(tid, s?.workspace_dir || '', backend)
       }
     },
-    [activate, activeRef, sessionsRef],
+    [activate, activeRef, sessionsRef, setDockFocus],
   )
 
   // 通知点击：主进程已聚焦窗口，这里切到对应会话。走 selectSession 而非裸 activate：
@@ -1420,11 +1452,6 @@ export default function App() {
 
   // 在任务会话视图内切换到某次执行的会话（不改变 view），并标记该次执行为已读。
   // 已读集合封顶 500 条（对象按插入序，砍最旧的），避免 localStorage 无限增长。
-  // 定时任务所属机器（操作/执行会话都路由到它）
-  const cronBackendOf = useCallback(
-    (jobId: string) => cronJobsRef.current.find((j) => j.id === jobId)?.backend || 'local',
-    [cronJobsRef],
-  )
   // RunsSection 的 api 必须稳定引用（仅随当前任务变化）：内联箭头会让 useCronRuns 在主对话
   // 流式期间每个 token 都重拉 list_cron_runs。
   const runsRailApi = useCallback(
@@ -1944,37 +1971,16 @@ export default function App() {
 
   // ── 统一右栏派生量（布尔量廉价，每渲染重算即可；数组 memo 是为 RunsSection 的 memo 不被击穿）──
   const cronMachineRuns = cronActiveRuns[cronBackendOf(activeCronJob ?? '')]
-  const hasLiveCronRun = view === 'cronjob' && !!activeCronJob && !!cronMachineRuns?.some(r => r.job_id === activeCronJob && r.thread_id)
   const pickRun = useCallback(
     (tid: string) => void openRunThread(tid, cronBackendOf(activeCronJob ?? '')),
     [openRunThread, cronBackendOf, activeCronJob],
   )
-  // cron 视图里后台任务模块只在「当前会话确实是本任务的某次执行」时显示：任务还没跑过
-  // （run_threads 空）时 active 仍指向先前的聊天会话，不加此闸会把无关会话的后台任务
-  // 挂进 cron 右栏，停止/移除还真能杀错任务
-  const railSessionVisible =
-    view === 'chat' || (!!cronRunThread && keyThread(active) === cronRunThread)
   const railBg = railSessionVisible && traditionalBgTasks.length > 0
   const railAgents = railSessionVisible && (subagents.agents.length > 0 || !!subagents.listError)
   const selectedSubagent = railSessionVisible ? subagents.agents.find(agent => agent.agent_id === subagents.selectedId) : undefined
-  const subagentExpanded = !!selectedSubagent && subagents.expanded
-  const subagentDetail = selectedSubagent && <SubagentDetail
-    key={`${active}:${selectedSubagent.agent_id}`}
-    agent={selectedSubagent} detail={subagents.detail} position={subagents.position} expanded={subagentExpanded}
-    remote={remoteBackend} online={conn === 'open'}
-    onBack={subagents.close} onExpand={toggleSubagentExpanded} onRetry={subagents.retryDetail} onOpenFile={openPreview} onStop={stopSubagent}
-  />
-  const hasPreview =
-    (view === 'chat' || view === 'cronjob') && preview.owner === active && preview.files.length > 0 && !selectedSubagent
-  const previewExpanded = hasPreview && preview.expanded && railOpen
-  const workspaceExpanded = subagentExpanded || previewExpanded
-  const hasWorkspaceWindow = !!selectedSubagent || hasPreview
-  const railWidth = hasWorkspaceWindow ? previewW.width : railW.width
-  const railSectionsOpen = railOpen && !hasWorkspaceWindow
-  const showRail = hasPreview || (view === 'cronjob' ? !!activeCronJob : view === 'chat' && (railBg || railAgents))
-  // 脉冲点 = 可见模块里确有东西在跑：隐藏的 bg 模块不算，直播中的 cron 执行算
-  const railDot = (railSessionVisible && hasRunningBg) || hasLiveCronRun
-
+  const railSectionsOpen = railOpen && dock.visible('activity')
+  const hasPreview = railSessionVisible && preview.owner === active && preview.files.length > 0
+  const railCount = railSessionVisible ? runningBgCount : 0
   const machinesCtx = useMemo(
     () => ({
       machines, conn: machineConn, err: machineErr, ssh: sshStatuses,
@@ -2071,8 +2077,8 @@ export default function App() {
                       const key = seg.kind === 'item' && seg.item.kind === 'user' && seg.item.arrival
                         ? `arrival:${seg.item.arrival.id}` : segKey(seg)
                       const node = <ChatSegment
-                        key={key} segment={seg} remote={remoteBackend}
-                        onOpenFile={openPreview} activePath={hasPreview ? preview.activePath ?? undefined : undefined}
+                        key={key} segment={seg}
+                        onOpenAgent={openSubagent} onOpenActivity={railBg?openActivity:undefined} onOpenFile={openPreview} activePath={hasPreview ? preview.activePath ?? undefined : undefined}
                         fileSrc={thumbSrc} onOpenImage={openImage}
                       />
                       // 用户气泡编辑态：气泡原位换成可编辑框（Save 前零副作用）
@@ -2139,10 +2145,7 @@ export default function App() {
                       compacting={compacting}
                       retrying={cur?.retrying}
                       backgroundCount={runningBgCount}
-                      onOpenTasks={() => {
-                        if (previewExpanded) dispatchPreview({ type: 'toggle-expanded' })
-                        if (!railOpen) toggleRail()
-                      }}
+                      onOpenTasks={openActivity}
                       failed={conn === 'failed'}
                     />
                   </ChatContent>
@@ -2204,7 +2207,7 @@ export default function App() {
     // token 都重渲染，裸对象会让所有消费者跟着一起重渲
     <MachinesProvider value={machinesCtx}>
     <SshPrompts />
-    <div className={`app-canvas h-full flex flex-col bg-canvas${view === 'newchat' && !subagentExpanded ? ' app-home' : ''}`}>
+    <div className={`app-canvas h-full flex flex-col bg-canvas${view === 'newchat' ? ' app-home' : ''}`}>
       {!isMacTitleBar && (
         <AppTitleBar onNewChat={startNewChat} onOpenSettings={openSettings} />
       )}
@@ -2212,8 +2215,7 @@ export default function App() {
       {/* 悬浮侧栏占位：宽度动画（侧栏本体绝对定位于其中，收起时向左滑出） */}
       <div
         className="relative shrink-0 transition-[width] duration-300 ease-out"
-        style={{ width: sidebarOpen ? sidebarW.width + FLOAT_GAP * 2 : 0 }}
-        inert={workspaceExpanded} aria-hidden={workspaceExpanded}
+        style={{ width: sidebarOpen ? sidebarW.width + FLOAT_GAP * (dockFullscreen ? 1 : 2) : 0 }}
       >
       <Sidebar
         width={sidebarW.width}
@@ -2244,12 +2246,21 @@ export default function App() {
         onDelete={setPendingDelete}
       />
       </div>
-      {/* floating：把手从占位容器边缘贴回悬浮面板的可见右缘 */}
-      {sidebarOpen && <ResizeHandle {...sidebarW} edge="right" floating />}
+      {sidebarOpen && <ResizeHandle {...sidebarW} edge="right" floating={!dockFullscreen} />}
 
-      {/* 主会话留在面板背后，避免展开时重排；全窗口时不可交互或聚焦。 */}
-      <main className="flex-1 flex flex-col min-w-0 min-h-0" inert={workspaceExpanded} aria-hidden={workspaceExpanded}>
-        {showTopStrip && (
+      <div
+        className="session-columns"
+        data-tools-open={showRail && railOpen || undefined}
+        data-fullscreen={dockFullscreen || undefined}
+        data-nav-inset={dockFullscreen && !sidebarOpen ? (isMacTitleBar ? 'mac' : 'standard') : undefined}
+      >
+      {dockFullscreen && !sidebarOpen && (
+        <Button variant="ghost" size="icon-sm" className="dock-expand-nav titlebar-interactive" onClick={toggleSidebar} title={t('sidebar.expand')} aria-label={t('sidebar.expand')}>
+          <PanelLeft />
+        </Button>
+      )}
+      <main className="flex-1 flex flex-col min-w-0 min-h-0">
+        {(showTopStrip || showRail) && (
           // 拖拽区与按钮区并排分离（互不重叠的矩形）：不在 drag 大条上给按钮挖洞——
           // 洞依赖 Chromium 的区域重采样，实测会因动画/布局时序失效导致按钮下半不可点。
           // 高度恒定不随 sidebarOpen 变（曾 h-9↔h-14 切换，收放侧栏时主区内容整体上下跳）。
@@ -2280,11 +2291,8 @@ export default function App() {
                 </Button>
               </div>
             )}
-            {/* 中段纯拖拽条：独立矩形，与按钮区互不重叠，无需挖洞。
-                会话标题只读无交互，放在拖拽条内不影响拖窗；mac 同按钮区下移对齐红绿灯中心线。
-                右栏按钮绝对定位在聊天区末尾 40px 内，预留 48px 避免标题 / 项目标签与它重叠 */}
             <div
-              className={`flex-1 min-w-0 flex items-center ${isMacTitleBar ? 'app-drag' : ''} ${showRail ? 'pr-12' : ''}`}
+              className={`flex-1 min-w-0 flex items-center ${isMacTitleBar ? 'app-drag' : ''}`}
             >
               {view === 'chat' && activeSession && (
                 <div
@@ -2304,71 +2312,119 @@ export default function App() {
                 </div>
               )}
             </div>
+            {showRail && (
+              <div className="dock-controls titlebar-interactive">
+                <ToolMenu layout={dock.layout} onReveal={revealTool} />
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title={t(railOpen ? 'rail.collapse' : 'rail.expand')}
+                  aria-label={t(railOpen ? 'rail.collapse' : 'rail.expand')}
+                  onClick={() => dock.layout.root ? toggleRail() : revealTool('files')}
+                >
+                  <PanelRight />
+                </Button>
+              </div>
+            )}
           </div>
         )}
         {renderMainContent()}
       </main>
-      {/* 右栏保留占位；打开详情时隐藏卡片，交给浮动窗口展示。 */}
       {showRail && (
-        <div className="contents" style={workspaceExpanded ? { visibility: 'hidden' } : undefined} inert={workspaceExpanded} aria-hidden={workspaceExpanded}>
-          {railSectionsOpen && <ResizeHandle {...railW} edge="left" />}
-          <RightRail
-            width={railWidth}
-            open={railOpen}
-            onToggle={toggleRightRail}
-            dot={railDot}
-            enter={view === 'chat' && !hasPreview}
-          >
-            <div className={hasWorkspaceWindow ? 'hidden' : 'contents'} inert={hasWorkspaceWindow}>
-              {railAgents && <SubagentsSection agents={subagents.agents} timelines={subagents.details} selectedId={subagents.selectedId} error={subagents.listError} onSelect={openSubagent} onStop={stopSubagent} />}
-              {view === 'cronjob' && activeCronJob && (
-                // key=任务 id：换任务即重挂，节折叠态不跨任务残留（整栏开合在 App，不受影响）
-                <RunsSection
-                  key={activeCronJob}
-                  api={runsRailApi}
-                  machine={cronBackendOf(activeCronJob)}
-                  jobId={activeCronJob}
-                  open={railSectionsOpen}
-                  activeThread={cronRunThread}
-                  readRuns={readRuns}
-                  version={cronVersion}
-                  machineRuns={cronMachineRuns}
-                  onPick={pickRun}
+        <WorkspaceWindow {...railW} open={railOpen} fullscreen={dockFullscreen}>
+          <ToolDock dock={dock} activityCount={railCount}>
+            {{
+              files: (
+                <PreviewWindow
+                  key={active}
+                  files={hasPreview ? preview.files : emptyPreviewState.files}
+                  activePath={hasPreview ? preview.activePath : null}
+                  remote={remoteBackend}
+                  gw={activeGw}
+                  projectRoot={railSessionVisible ? activeSession?.workspace_dir || workspaceDir : ''}
+                  projectGateway={railSessionVisible && conn === 'open' ? connsRef.current[active] : undefined}
+                  visible={railOpen && dock.visible('files')}
+                  onOpen={openPreview}
+                  onSelect={selectPreview}
+                  onCloseTab={closePreviewTab}
                 />
-              )}
-              {railBg && (
-                <BgTasksSection
-                  tasks={traditionalBgTasks}
-                  open={railSectionsOpen}
-                  onStop={stopBgTask}
-                  onDismiss={dismissBgTask}
-                  onReadOutput={readBgTaskOutput}
-                  onClearFinished={clearFinishedBgTasks}
+              ),
+              term: (
+                <div className="dock-empty">
+                  <Terminal size={20} />
+                  {t('dock.terminalPending')}
+                </div>
+              ),
+              activity: (
+                <div className="dock-activity-list">
+                  {railAgents && (
+                    <SubagentsSection
+                      agents={subagents.agents}
+                      timelines={subagents.details}
+                      selectedId={subagents.selectedId}
+                      error={subagents.listError}
+                      onSelect={openSubagent}
+                      onStop={stopSubagent}
+                    />
+                  )}
+                  {view === 'cronjob' && activeCronJob && (
+                    // key=任务 id：换任务即重挂，节折叠态不跨任务残留（整栏开合在 App，不受影响）
+                    <RunsSection
+                      key={activeCronJob}
+                      api={runsRailApi}
+                      machine={cronBackendOf(activeCronJob)}
+                      jobId={activeCronJob}
+                      open={railSectionsOpen}
+                      activeThread={cronRunThread}
+                      readRuns={readRuns}
+                      version={cronVersion}
+                      machineRuns={cronMachineRuns}
+                      onPick={pickRun}
+                    />
+                  )}
+                  {railBg && (
+                    <BgTasksSection
+                      tasks={traditionalBgTasks}
+                      open={railSectionsOpen}
+                      onStop={stopBgTask}
+                      onDismiss={dismissBgTask}
+                      onReadOutput={readBgTaskOutput}
+                      onClearFinished={clearFinishedBgTasks}
+                    />
+                  )}
+                  {!railBg && !railAgents && view !== 'cronjob' && (
+                    <div className="dock-empty">
+                      <Activity size={20} />
+                      {t('dock.noActivity')}
+                    </div>
+                  )}
+                </div>
+              ),
+              agent: selectedSubagent ? (
+                <SubagentDetail
+                  key={active + selectedSubagent.agent_id}
+                  agent={selectedSubagent}
+                  detail={subagents.detail}
+                  position={subagents.position}
+                  remote={remoteBackend}
+                  online={conn === 'open'}
+                  onBack={openActivity}
+                  onRetry={subagents.retryDetail}
+                  onOpenFile={openPreview}
+                  onStop={stopSubagent}
                 />
-              )}
-            </div>
-          </RightRail>
-        </div>
+              ) : (
+                <div className="dock-empty">
+                  <MessagesSquare size={20} />
+                  {t('dock.noAgent')}
+                </div>
+              ),
+            }}
+          </ToolDock>
+        </WorkspaceWindow>
       )}
 
-      {hasWorkspaceWindow && <WorkspaceWindow
-        {...previewW} open={railOpen} expanded={workspaceExpanded} nativeTitleBar={isMacTitleBar}
-        className={selectedSubagent ? 'subagent-window' : 'file-preview-window'}
-      >
-        {selectedSubagent ? subagentDetail : <PreviewWindow
-          key={active}
-          files={preview.files}
-          activePath={preview.activePath}
-          expanded={previewExpanded}
-          gw={controlConns.current[activeBackend]}
-          remote={remoteBackend}
-          onSelect={selectPreview}
-          onCloseTab={closePreviewTab}
-          onClose={closeAllPreviews}
-          onToggleExpanded={togglePreviewExpanded}
-        />}
-      </WorkspaceWindow>}
-
+      </div>
       {showSettings && (
         <SettingsDialog
           initialTab={settingsTab}

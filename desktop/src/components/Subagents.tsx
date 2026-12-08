@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, ExternalLink, Eye, Maximize2, Minimize2, Square, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ExternalLink, Eye, Square } from 'lucide-react'
 import type { Artifact, SubagentSummary, SubagentViewState } from '../types'
 import type { SubagentRound, SubagentTimeline } from '../lib/subagentTimeline'
 import { groupItems, segKey } from '../lib/chatSegments'
@@ -91,32 +91,22 @@ function SubagentStop({ agent, onStop, compact = false }: {
 type DetailProps = {
   agent: SubagentSummary
   detail: SubagentTimeline & { nativeId: string | null; loading: boolean; error: string }
-  expanded: boolean
   remote: boolean
   online: boolean
   onBack: () => void
-  onExpand: () => void
   onRetry: () => void
   onOpenFile: (file: Artifact) => void
   onStop: (agent: SubagentSummary) => Promise<void>
   position: SubagentViewState
 }
 
-export function SubagentDetail({ agent, detail, expanded, remote, online, onBack, onExpand, onRetry, onOpenFile, onStop, position }: DetailProps) {
+export function SubagentDetail({ agent, detail, remote, online, onBack, onRetry, onOpenFile, onStop, position }: DetailProps) {
   const { t } = useI18n()
   const scroll = useRef<HTMLDivElement>(null)
   const restored = useRef<SubagentViewState | null>(null)
   const [jump, setJump] = useState(false)
   const [nativeError, setNativeError] = useState('')
   const nativeId = detail.nativeId
-  useEffect(() => {
-    if (!expanded) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onBack()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [expanded, onBack])
   useLayoutEffect(() => {
     const element = scroll.current
     if (!element) return
@@ -139,14 +129,11 @@ export function SubagentDetail({ agent, detail, expanded, remote, online, onBack
     observer.observe(element)
     return () => observer.disconnect()
   }, [position])
-  return <section aria-label={agent.title || agent.name} className={`subagent-detail flex min-h-0 flex-1 flex-col overflow-hidden ${expanded ? '' : 'sidebar-float rounded-card'}`}>
-    <header className={`flex shrink-0 items-center gap-1.5 border-b border-line/60 ${expanded ? 'app-drag h-[54px] px-4' : 'titlebar-interactive px-2 py-2'}`}>
-      <Button className="titlebar-interactive" variant="ghost" size={expanded ? 'sm' : 'icon-sm'} title={t(expanded ? 'subagent.backMain' : 'subagent.back')} aria-label={t(expanded ? 'subagent.backMain' : 'subagent.back')} onClick={onBack}><ArrowLeft />{expanded && <span className="text-xs">{t('subagent.backMain')}</span>}</Button>
-      {expanded && <span className="mx-1 h-4 w-px shrink-0 bg-line" />}
-      <div className="flex min-w-0 flex-1 items-center gap-2"><SubagentHeading agent={agent} />{expanded && <span className="shrink-0 text-[11px] text-muted-foreground">{t('subagent.title')}</span>}</div>
+  return <section aria-label={agent.title || agent.name} className="subagent-detail flex min-h-0 flex-1 flex-col overflow-hidden">
+    <header className="titlebar-interactive flex shrink-0 items-center gap-1.5 border-b border-line/60 px-2 py-2">
+      <Button variant="ghost" size="icon-sm" title={t('subagent.back')} aria-label={t('subagent.back')} onClick={onBack}><ArrowLeft /></Button>
+      <div className="min-w-0 flex-1"><SubagentHeading agent={agent} /></div>
       {!remote && agent.executor === 'codex' && nativeId && window.lumi.openCodexThread && <Button className="titlebar-interactive" variant="ghost" size="icon-sm" title={t('subagent.nativeOpen')} aria-label={t('subagent.nativeOpen')} onClick={() => { setNativeError(''); void window.lumi.openCodexThread!(nativeId).catch(error => setNativeError(errorMessage(error))) }}><ExternalLink size={14} /></Button>}
-      <Button className="titlebar-interactive" variant="ghost" size="icon-sm" title={t(expanded ? 'subagent.shrink' : 'subagent.expand')} aria-label={t(expanded ? 'subagent.shrink' : 'subagent.expand')} onClick={onExpand}>{expanded ? <Minimize2 /> : <Maximize2 />}</Button>
-      {!expanded && <Button variant="ghost" size="icon-sm" title={t('common.close')} aria-label={t('common.close')} onClick={onBack}><X /></Button>}
     </header>
     {(!online || detail.error || nativeError) && <div role="alert" className="shrink-0 px-4 py-2 text-xs text-error break-words">{detail.error || nativeError || t('subagent.disconnected')}<button className="ml-2 underline" onClick={onRetry}>{t('subagent.retry')}</button></div>}
     <div className="app-canvas relative flex min-h-0 flex-1">
@@ -158,7 +145,7 @@ export function SubagentDetail({ agent, detail, expanded, remote, online, onBack
         setJump(!position.pinned)
       }}>
         <ChatContent>
-          {detail.rounds.map(round => <RoundView key={round.id} round={round} remote={remote} onOpenFile={onOpenFile} />)}
+          {detail.rounds.map(round => <RoundView key={round.id} round={round} onOpenFile={onOpenFile} />)}
           {!detail.rounds.length && <p className="text-xs text-muted-foreground">{t(detail.loading ? 'subagent.loading' : 'subagent.empty')}</p>}
         </ChatContent>
       </div>
@@ -170,8 +157,8 @@ export function SubagentDetail({ agent, detail, expanded, remote, online, onBack
   </section>
 }
 
-const RoundView = memo(function RoundView({ round, remote, onOpenFile }: {
-  round: SubagentRound; remote: boolean; onOpenFile: (file: Artifact) => void
+const RoundView = memo(function RoundView({ round, onOpenFile }: {
+  round: SubagentRound; onOpenFile: (file: Artifact) => void
 }) {
   const segments = useMemo(() => groupItems(round.items, round.parents), [round.items, round.parents])
   return <section className="space-y-5">
@@ -180,7 +167,7 @@ const RoundView = memo(function RoundView({ round, remote, onOpenFile }: {
       const item = segment.kind === 'tools' ? segment.tools[0] : segment.kind === 'agent' ? segment.items[0] : segment.item
       const parent = round.parents[String(item.id)]
       return <div key={segKey(segment)} className={parent ? 'ml-2 border-l border-line/50 pl-3' : ''} title={parent}>
-        <ChatSegment segment={segment} remote={remote} onOpenFile={onOpenFile} />
+        <ChatSegment segment={segment} onOpenFile={onOpenFile} />
       </div>
     })}
     {round.questions.map((question, index) => <div key={index} className="rounded-lg border border-line/60 bg-canvas/70 px-3 py-3"><QuestionContent question={question} /></div>)}

@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./components/popups.css";
+@import "./components/toolDock.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -248,25 +249,6 @@ pre {
 }
 .sidebar-float,
 .subagent-detail { background: var(--sidebar-background); }
-.workspace-window {
-  --workspace-motion: 220ms cubic-bezier(.2, .7, .25, 1);
-  position: absolute;
-  inset: 0 0 0 auto;
-  z-index: 30;
-  display: flex;
-  min-width: 0;
-  pointer-events: none;
-  transition: width var(--workspace-motion), padding var(--workspace-motion);
-}
-.workspace-window > :is(.subagent-detail, .preview-window) { min-width: 0; width: 100%; pointer-events: auto; }
-.workspace-window > :is(.subagent-detail, .preview-window) > header { transition: padding-left var(--workspace-motion); }
-.workspace-window-native-titlebar > :is(.subagent-detail, .preview-window) > header { padding-left: 100px; }
-.workspace-window-resize { position: absolute; z-index: 1; left: -5px; top: 0; bottom: 0; width: 10px; pointer-events: auto; }
-.workspace-window-resize > div { width: 10px; height: 100%; margin: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .workspace-window,
-  .workspace-window > :is(.subagent-detail, .preview-window) > header { transition: none; }
-}
 .rail-section { --color-surface: color-mix(in srgb, var(--color-ink) 3%, var(--sidebar-background)); }
 
 /* 项目侧栏：标题共用对齐线；收起紧凑，展开后才增加组间留白。 */
@@ -379,21 +361,6 @@ pre {
 }
 .toggle-fade-in-alt {
   animation: toggle-fade-in-alt 0.15s ease-out 0.25s backwards;
-}
-
-/* 聊天视图首个后台任务出现时右栏的入场：宽度从 0 展开、面板随之滑入——
-   条件挂载的组件初始即终态，transition 不播，缺这段会以最终宽度瞬间挤窄聊天栏 */
-@keyframes rail-w-in {
-  from { width: 0; }
-}
-@keyframes rail-panel-in {
-  from { translate: 110% 0; opacity: 0; }
-}
-.rail-enter {
-  animation: rail-w-in var(--motion-sheet) var(--ease-snap);
-}
-.rail-enter .rail-panel {
-  animation: rail-panel-in var(--motion-sheet) var(--spring-panel, var(--ease-snap));
 }
 
 /* 文件原尺寸阅读，侧栏与放大状态共用同一个文档实例。 */
@@ -881,7 +848,6 @@ body.resizing-col iframe { pointer-events: none !important; }
   animation-duration: var(--motion-sheet);
   animation-timing-function: var(--spring-popover, var(--ease-out));
 }
-.rail-panel { transition-timing-function: var(--spring-panel, var(--ease-snap)); }
 .lumi-fold { grid-template-rows: 1fr; transition: grid-template-rows var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
 .lumi-fold-closed { grid-template-rows: 0fr; opacity: 0; }
 .lumi-orb-wait::before { animation: none; opacity: .3; }

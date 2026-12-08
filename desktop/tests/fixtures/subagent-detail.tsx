@@ -20,8 +20,8 @@ export function renderDetail(timeline: SubagentTimeline, remote = false, options
   return renderToStaticMarkup(createElement(Providers, {
     children: createElement(SubagentDetail, {
       agent, detail: { ...timeline, nativeId: null, loading: false, error: '' },
-      expanded: true, remote, online: true,
-      onBack: () => {}, onExpand: () => {}, onRetry: () => {}, onOpenFile: () => {}, onStop: async () => {},
+      remote, online: true,
+      onBack: () => {}, onRetry: () => {}, onOpenFile: () => {}, onStop: async () => {},
       position: { top: 0, pinned: true },
       ...options,
     }),

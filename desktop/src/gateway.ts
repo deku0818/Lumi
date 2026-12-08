@@ -2,6 +2,7 @@
 // 方法与事件见 protocol/events.json。带指数退避自动重连（sidecar 启动需要时间）。
 import type {
   ActiveModel,
+  Artifact,
   BgTask,
   BgTaskOutput,
   CatalogEntry,
@@ -535,6 +536,10 @@ export class Gateway {
     selectable?: boolean
   }> {
     return this.request('list_dir', { path })
+  }
+
+  listProjectFiles(path = ''): Promise<{path:string;dirs:{name:string;path:string}[];files:Artifact[]}> {
+    return this.request('list_project_files', {path})
   }
 
   makeDir(path: string): Promise<{ ok: boolean; path?: string; error?: string }> {

@@ -36,3 +36,30 @@ async def test_list_dir_windows_virtual_root(monkeypatch):
         "dirs": ["C:\\", "D:\\"],
         "selectable": False,
     }
+
+
+async def test_project_files_are_scoped_and_use_artifact_metadata(tmp_path):
+    from types import SimpleNamespace
+
+    import pytest
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".config").mkdir()
+    (project / "résumé.xlsx").write_bytes(b"sample")
+    (project / "stale-link").symlink_to(project / "résumé.xlsx" / "missing")
+    (project / "outside").symlink_to(tmp_path, target_is_directory=True)
+    bridge = SimpleNamespace(workspace_dir=str(project), workspace_bound=True)
+    session = SimpleNamespace(_bridge=bridge)
+    result = await session_mod._list_project_files(session, {})
+    assert result["dirs"] == [{"name": ".config", "path": str(project / ".config")}]
+    assert [(f["name"], f["kind"], f["size"]) for f in result["files"]] == [
+        ("résumé.xlsx", "sheet", 6)
+    ]
+    with pytest.raises(ValueError, match="outside"):
+        await session_mod._list_project_files(
+            session, {"path": str(project / "outside")}
+        )
+    bridge.workspace_bound = False
+    with pytest.raises(ValueError, match="No workspace"):
+        await session_mod._list_project_files(session, {})

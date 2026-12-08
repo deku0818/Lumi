@@ -1,14 +1,30 @@
 import { memo, useMemo, useState } from 'react'
-import { ChevronRight, CircleAlert } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, CircleAlert } from 'lucide-react'
 import type { Item } from '../../types'
 import { isKnownTool, summarizeTools, toolArgs, toolDisplayName, toolIcon, toolStatusKey, toolTitle } from '../../toolMeta'
 import { MAX_DIFF_LINES, foldContext, toolDiff, type DiffLine } from '../../diff'
+import {asRecord} from '../../lib/utils'
 import { shellTokens } from '../../shell'
 import { useI18n } from '../../i18n'
 import { CopyButton } from './MessageActions'
 import { Fold } from '../ui/fold'
 
 export type ToolItem = Extract<Item, { kind: 'tool' }>
+
+export type ToolNavigation = {
+  onOpenAgent?: (id: string) => void
+  onOpenActivity?: () => void
+}
+
+function resultAgentId(item: ToolItem): string | undefined {
+  if (!item.done || item.error || !['agent_create', 'agent_message'].includes(item.name)) return
+  try {
+    const id = asRecord(JSON.parse(item.output)).agent_id
+    return typeof id === 'string' && id ? id : undefined
+  } catch {
+    return undefined
+  }
+}
 
 // 工具（单个或多个）统一渲染为一行自然语言摘要（参考 Claude：
 // "Edited 2 files, ran a command, read a file ›"）。无卡片、低调融入文本流，
@@ -19,7 +35,7 @@ export type ToolItem = Extract<Item, { kind: 'tool' }>
 export const sameItems = (a: ToolItem[], b: ToolItem[]) =>
   a.length === b.length && a.every((x, i) => x === b[i])
 
-export const ToolGroup = memo(function ToolGroup({ tools }: { tools: ToolItem[] }) {
+export const ToolGroup = memo(function ToolGroup({ tools, onOpenAgent, onOpenActivity }: { tools: ToolItem[] } & ToolNavigation) {
   const { t } = useI18n()
   const running = tools.some((tool) => !tool.done)
   const failedCount = tools.filter((t) => t.error).length
@@ -53,20 +69,20 @@ export const ToolGroup = memo(function ToolGroup({ tools }: { tools: ToolItem[] 
       <Fold open={open}>
         <div className="mt-1.5 ml-0.5 border-l border-line/40 pl-3 space-y-0.5">
           {tools.map((t) => (
-            <ToolRow key={t.id} item={t} />
+            <ToolRow key={t.id} item={t} onOpenAgent={onOpenAgent} onOpenActivity={onOpenActivity} />
           ))}
         </div>
       </Fold>
     </div>
   )
 },
-(prev, next) => sameItems(prev.tools, next.tools))
+(prev, next) => prev.onOpenAgent === next.onOpenAgent && prev.onOpenActivity === next.onOpenActivity && sameItems(prev.tools, next.tools))
 
 // 展开后的工具明细行。收起：图标 + 标题 + 第二行关键参数（命令着色 / 路径 / 搜索词 / 键值）
 // 与非默认选项 chip，扫一眼就知道调了什么。展开：整行合成一张卡——标题行作卡头（悬停只亮卡头），
 // 发丝线下是命令/路径（或键值表）、虚线下接输出或 diff；chip 挪到标题行，复制悬停才出现。
 // 卡边即行边，左右不留悬空的缩进与错位。各状态默认折叠。
-const ToolRow = memo(function ToolRow({ item }: { item: ToolItem }) {
+const ToolRow = memo(function ToolRow({ item, onOpenAgent, onOpenActivity }: { item: ToolItem } & ToolNavigation) {
   const { t } = useI18n()
   const errored = !!item.error
   // edit/write 展示 diff；出错时优先展示错误输出而非 diff
@@ -78,6 +94,8 @@ const ToolRow = memo(function ToolRow({ item }: { item: ToolItem }) {
   const open = expandable && expanded
   // 展开体首次打开才挂载、之后常驻（收起动画要内容在）：成组展开时不为每行预渲染输出 / diff
   const [seen, setSeen] = useState(false)
+  const agentId = open && onOpenAgent ? resultAgentId(item) : undefined
+  const background = open && item.name === 'bash' && asRecord(item.args).run_in_background === true && item.done && !item.error
   const Icon = toolIcon(item.name)
   const chips = <ArgChips chips={args.chips} diff={diff} />
   const argText = args.shell ? <ShellText cmd={args.text} /> : args.text
@@ -169,6 +187,8 @@ const ToolRow = memo(function ToolRow({ item }: { item: ToolItem }) {
               {argBlock}
               {argBlock && body && <div className="border-t border-dashed border-line" />}
               {body}
+              {agentId && onOpenAgent && <button className="dock-tool-link" onClick={()=>onOpenAgent(agentId)}>{t('dock.viewAgent')} <ArrowUpRight size={12}/></button>}
+              {background && onOpenActivity && <button className="dock-tool-link" onClick={onOpenActivity}>{t('bg.title')} <ArrowUpRight size={12}/></button>}
             </div>
           )}
         </Fold>

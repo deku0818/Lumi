@@ -71,6 +71,7 @@
     "project_resource_delete": { "params": ["path", "kind", "name"], "result": ["ok", "restored_builtin"], "note": "删项目层资源；restored_builtin=true 表示同名内置仍在（效果为恢复内置版本）" },
     "project_copy_builtin": { "params": ["path", "kind", "name"], "result": ["ok", "path"], "note": "把内置技能目录/Agent 文件复制到项目 .lumi/ 产生可编辑副本（同名覆盖机制随即生效）" },
     "list_dir": { "params": ["path?"], "result": ["path", "parent", "dirs"], "note": "浏览本后端文件系统目录（远程目录浏览器）；path 省略=home，只返回子目录名，跳过隐藏项" },
+    "list_project_files": { "params": ["path?"], "result": ["path", "dirs", "files"], "note": "列出当前会话项目内一层目录和文件元数据；省略 path 从项目根开始" },
     "make_dir": { "params": ["path"], "result": ["ok", "path?", "error?"], "note": "在本后端创建目录（远程新建文件夹）" },
     "list_sessions": { "params": ["limit?"], "result": ["sessions"], "note": "跨所有项目返回（不按当前 cwd 过滤）；每条 session 含 workspace_dir（前端按机器→项目分组）、channel（IM 渠道标识，空=desktop 会话）、channel_kind（group/p2p，图标区分）" },
     "new_session": { "params": ["workspace?"], "result": ["thread_id", "model", "provider", "pinned"], "note": "workspace 指定新会话所属项目目录，省略=当前 cwd；model/provider = 该会话生效模型（新会话即默认模型），pinned=该会话是否已固化过模型" },

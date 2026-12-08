@@ -8,7 +8,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve))
 function mount(gateway, initial = {}) {
   const slots = [], deps = [], cleanups = []
   let index = 0, effects = [], dirty = true, value
-  let props = { owner: 'parent', parentId: 'parent', visible: true, enabled: true, ...initial }
+  let props = { owner: 'parent', parentId: 'parent', visible: true, detailVisible: false, enabled: true, ...initial }
   const react = {
     ...React,
     useRef(initial) { const i = index++; return slots[i] ?? (slots[i] = { current: initial }) },
@@ -35,7 +35,7 @@ function mount(gateway, initial = {}) {
     while (dirty) {
       assert.ok(++turns < 30, 'Effects must settle without an update loop')
       dirty = false; index = 0; effects = []
-      value = useSubagents(gateway, props.owner, props.parentId, props.enabled, props.visible)
+      value = useSubagents(gateway, props.owner, props.parentId, props.enabled, props.visible, props.detailVisible)
       effects.forEach(fn => fn())
     }
   }
@@ -81,19 +81,19 @@ test('same-name cards share one independently projected feed per visible instanc
   assert.equal(gateway.listeners.size, 0)
 })
 
-test('opening and expanding reuse the card feed; returning backfills the other instance', async () => {
+test('split list and detail share observers and hidden lists resume from their cursor', async () => {
   const gateway = client(), view = mount(gateway)
   try {
     await view.flush()
     view.value.select('a'); await view.flush()
     assert.equal(view.value.detail, view.value.details.a)
-    assert.deepEqual(gateway.removed, ['b'])
-    view.value.toggleExpanded(); await view.flush()
+    await view.update({ detailVisible: true })
+    assert.deepEqual(gateway.removed, [])
     await view.update({ visible: false })
-    await view.update({ visible: true })
+    assert.deepEqual(gateway.removed, ['b'])
     assert.equal(gateway.calls.filter(([id]) => id === 'a').length, 1)
     gateway.histories.b.push({ seq: 8, agent_id: 'b', turn_id: 'turn-b', type: 'message.delta', payload: { run_id: 'reply', text: ' caught up' } })
-    view.value.close(); await view.flush()
+    await view.update({ visible: true, detailVisible: false })
     assert.deepEqual(gateway.calls.at(-1), ['b', 6])
     assert.equal(view.value.details.b.rounds[0].items[0].text, 'beta reply caught up')
     await view.update({ visible: false })

@@ -11,21 +11,18 @@ function open(state: PreviewState, file: Artifact, session = owner): PreviewStat
   return previewReducer(state, { type: 'open', owner: session, file })
 }
 
-test('reopening a file focuses its existing tab and refreshes metadata without shrinking', () => {
+test('reopening a file focuses its existing tab and refreshes metadata', () => {
   let state = open(open(emptyPreviewState, caster), drive)
-  state = previewReducer(state, { type: 'toggle-expanded' })
   state = open(state, { ...caster, name: 'Updated caster' })
   assert.deepEqual(state.files.map(file => file.path), [caster.path, drive.path])
   assert.equal(state.files[0].name, 'Updated caster')
   assert.equal(state.activePath, caster.path)
-  assert.equal(state.expanded, true)
 })
 
-test('closing an inactive tab preserves the selected file and expanded workspace', () => {
-  const state = previewReducer(open(open(emptyPreviewState, caster), drive), { type: 'toggle-expanded' })
+test('closing an inactive tab preserves the selected file', () => {
+  const state = open(open(emptyPreviewState, caster), drive)
   const closed = previewReducer(state, { type: 'close', path: caster.path })
   assert.equal(closed.activePath, drive.path)
-  assert.equal(closed.expanded, true)
   assert.deepEqual(state.files, [caster, drive])
 })
 
@@ -38,27 +35,20 @@ test('closing the selected tab selects its next neighbor, then the preceding tab
   assert.equal(state.activePath, caster.path)
 })
 
-test('closing the last tab exits expansion and releases the preview window', () => {
-  const expanded = previewReducer(open(emptyPreviewState, caster), { type: 'toggle-expanded' })
-  assert.deepEqual(previewReducer(expanded, { type: 'close', path: caster.path }), emptyPreviewState)
+test('closing the last tab returns to the project tree', () => {
+  const previous = open(emptyPreviewState, caster)
+  assert.deepEqual(previewReducer(previous, { type: 'close', path: caster.path }), emptyPreviewState)
 })
 
 test('another machine or session cannot inherit tabs for the same absolute path', () => {
-  const expanded = previewReducer(open(open(emptyPreviewState, caster), drive), { type: 'toggle-expanded' })
+  const previous = open(open(emptyPreviewState, caster), drive)
   for (const session of ['remote\0thread-A', 'local\0thread-B']) {
-    const next = open(expanded, caster, session)
+    const next = open(previous, caster, session)
     assert.deepEqual(next.files, [caster])
     assert.equal(next.owner, session)
-    assert.equal(next.expanded, false)
   }
 })
 
-test('shrinking keeps the file objects and selection; closing the window clears them', () => {
-  const state = previewReducer(open(open(emptyPreviewState, caster), drive), { type: 'toggle-expanded' })
-  const shrunk = previewReducer(state, { type: 'shrink' })
-  assert.equal(shrunk.files, state.files)
-  assert.equal(shrunk.activePath, drive.path)
-  assert.equal(shrunk.expanded, false)
-  assert.deepEqual(previewReducer(shrunk, { type: 'close-all' }), emptyPreviewState)
-  assert.equal(previewReducer(emptyPreviewState, { type: 'toggle-expanded' }), emptyPreviewState)
+test('closing the session clears all file tabs', () => {
+  assert.deepEqual(previewReducer(open(emptyPreviewState, caster), {type:'close-all'}), emptyPreviewState)
 })

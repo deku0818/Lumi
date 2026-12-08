@@ -112,7 +112,7 @@ shell / 后台任务会话等全局单例由 `shutdown_shared_runtime()` 在 lif
 
 持久子代理使用独立的 `subagent.event` 与按 seq 分页的历史，不进入主对话 reducer。桌面通过 `useSubagents`、观察器和时间线投影，按任务标题和角色名称展示实例，列表卡片与选中详情共享实时记录，多轮任务、正文、工具与问题连续展示；视图只读，后续任务由主 Agent 经 `agent_message` 派发。完整边界和模块见 [子代理架构](agents.md)。
 
-详情可从右侧面板向左展开为全窗口阅读区，与文件预览共用 `WorkspaceWindow`。主会话与侧栏保持挂载，放大时禁止背景交互；收回面板不重建详情，保留阅读位置，贴底时随内容和窗口尺寸继续跟随。放大详情中的返回按钮与 Escape 返回主会话，缩回按钮保留右侧详情。标题栏不再提供原生会话 ID 复制，符合条件的本地 Codex 实例仍可在原生应用中打开。
+详情在右栏独立标签中展示，可以和文件预览或活动分栏。面板全屏覆盖主会话和工具区，左侧导航保持可用；退出后恢复原分栏和阅读位置。符合条件的本地 Codex 实例仍可在原生应用中打开。
 
 旧 `agent` 工具产生的 `parent_run_id` 内嵌渲染仍保留读取兼容，见 [历史说明](../archive/subagent-rendering.md)。不能将该兼容路径的无 checkpointer、子事件丢弃等限制套用到当前持久子代理。
 
@@ -229,7 +229,7 @@ cron 子系统是进程级资源（与会话无关）：serve 在 lifespan 中�
 
 - **结果广播**：`lumi/gateway/broadcast.py` 的 `BroadcastHub` 把任务结果（`cron.result`）与运行状态（`cron.running`）推给所有活跃 WS 连接——wire 信封格式属 server 层，agents 层只定义 `ResultDelivery` 抽象。无连接时不缓存：结果已落 RunLog，重连后经 `list_cron_runs` 查询。
 - **前端结构**（`CronPage.tsx` + `App.tsx`）：
-  - 定时任务不进侧栏；在顶部「定时任务」管理页的执行记录里点某次执行，进入**任务会话视图**：主区为最近一次执行的完整对话（composer 可续聊），右侧统一右栏（`RightRail`）置顶「执行记录」模块（`RunsSection`）列历次执行，蓝点 = 未读、点开即消失。
+  - 定时任务不进侧栏；在顶部「定时任务」管理页的执行记录里点某次执行，进入**任务会话视图**：主区为最近一次执行的完整对话（composer 可续聊），右侧活动模块展示「执行记录」模块（`RunsSection`）列历次执行，蓝点 = 未读、点开即消失。
   - 顶部「定时任务」导航入口 → 管理页（卡片网格 + 新建 / 编辑 / 删除 + 详情）。
   - **未读是派生的，不是累积的**：唯一的本地事实源是已读集合 `readRuns`（run 的 `thread_id` → true，持久化 localStorage），侧栏角标 = 该任务 `run_threads`（`list_cron_jobs` 带回的近期可跳转 run，窗口同 `MAX_CRON_RUN_THREADS`）减去 `readRuns`，与执行记录模块蓝点同源。因此桌面端离线期间执行的 run 重连后照样算未读——事件累积做不到这点。正在看某任务时新到的 run 直接记为已读，避免角标在用户眼皮底下跳出来。
   - App 持有 cron 数据单一来源（jobs / `readRuns` / 按机器分段的运行中 job id）；`cron.result` 经会话连接与控制连接双路径消费（远程机器通常只有控制连接），前端按 `job_id:started_at` 去重。
@@ -259,7 +259,7 @@ cron 子系统是进程级资源（与会话无关）：serve 在 lifespan 中�
     尾部（末 8KB，截断时标注完整体积），其余只在需要时拉一次，避免对必空的文件空转。
     卡面只留末尾一行（还没吐字则「等待输出…」），全文在详情里定高滚动。
 - **前端结构**（`BgTasksDrawer.tsx` 的 `BgTasksSection` + `RightRail.tsx` + `App.tsx`）：
-  - 挂在**统一右栏**（`RightRail`，见「可调宽边栏」）的模块卡里：chat / 定时任务会话两视图
+  - 挂在**工具工作区**（`ToolDock`，见「可调宽边栏」）的活动标签里：chat / 定时任务会话两视图
     通用，有任务整卡出现、无任务隐藏；节头带「N 运行中」（无运行中时退回总数）；
     收放钮收起态亮脉动金点（含直播中的定时执行）。
   - **按状态分两组**：运行中是一摞紧凑卡片（kind 图标 + 名称 + 光点 + **常驻停止钮** /
@@ -294,9 +294,9 @@ cron 子系统是进程级资源（与会话无关）：serve 在 lifespan 中�
 Agent 产出文件后调 `artifacts` 工具把它们作为「制品」呈现给用户。后端 `lumi/agents/tools/providers/artifacts.py` 只做本地元数据收集（无对象存储）：单次 `os.stat`（避免 isfile→getsize 的 TOCTOU）+ `mimetypes` 猜 MIME + 按扩展名分类 `kind`，返回 `{path, name, mime_type, size, kind}` 的 JSON 列表（不存在 / 非常规文件返回 `{path, error}`，顺序与输入一致）。这是常驻工具，走现有 `tool.start/complete` 事件流——**协议无新增事件**，前端按工具名 `artifacts` 特化渲染。
 
 - **权限规则**：`artifacts` 默认 allow；用户配置的 deny / ask 仍参与权限评估。
-- **聊天卡片**（`FileCards`，`desktop/src/components/Artifacts.tsx`）：artifacts 在 `groupItems` 里单独成段（不并入灰色工具组），解析一次 JSON 缓存在段上（随 `items` 记忆化）。每个文件渲染成单色类型图标卡片（按 `kind` 选 lucide 字形，不上彩色）+ 文件名 + 类型/大小 + 「Show in Folder」按钮。**卡片层不加载任何文件字节**。
-- **预览窗口**（`PreviewWindow` + `PreviewContent`）：使用右栏位置和宽度，打开时隐藏执行记录、后台任务等模块。顶部一行文件 tab、更多菜单、放大/缩回及关闭；同路径重复打开切回已有 tab，关闭当前 tab 后选相邻文件，最后一个 tab 关闭后移除窗口。正文按原尺寸占满可用高度，可直接选择、滚动和操作，不覆盖点击放大层；图片保持比例并限制在可用区域内，代码保留横向滚动。切会话自动关闭全部 tab，预览状态同时校验机器与会话身份。内容仍在打开时探测存在性，缺失时显示 `MissingState` 与重新检查入口。
-- **共用窗口容器**（`WorkspaceWindow`）：文件与子代理详情的宽度、拖拽把手、隐藏和 macOS 原生标题栏留白集中管理。放大时固定右缘、向左扩展并覆盖整个应用窗口，只改变容器尺寸，不缩放文字；遵循系统减少动态效果偏好。文件各 tab 在切换、放大/缩回及右栏收起时保持挂载，保留滚动位置与 HTML 交互状态；文件预览中的 Escape 缩回右侧面板，打开菜单时先处理菜单关闭。拖拽宽度期间暂时停用 iframe 指针事件，避免移动和松开事件丢失。
+- **聊天文件按钮**（`FileCards`）：`groupItems` 从 `artifacts` 的结构化结果生成文件段。统一显示类型图标、文件名与打开箭头，悬停可看路径和大小。点击后读取对应机器上的文件。
+- **文件模块**（`PreviewWindow`）：同路径复用文件标签，关闭当前标签选相邻文件，最后一个文件标签关闭后回到空预览，目录树仍可选择文件。源码支持行号、高亮、换行和复制已加载内容，HTML 与 Markdown 可以切换到渲染预览。文件菜单保留复制路径及本地系统打开、访达定位。切会话清空文件标签。
+- **目录树**：通过活动会话 Gateway 的 `list_project_files` 按需读取一层目录和制品元数据，根目录取该连接实际绑定的项目。文件模块宽度低于 420px 时目录切换为浮层，宽屏下在正文右侧并排显示。
 - **Markdown 笔记**（`NotePreview`）：顶部 YAML 映射解析为可折叠的只读属性区，数组值以标签样式展示；没有属性时直接显示正文，解析失败保留原文。属性文本与正文支持 `[[目标]]`、`[[目标|别名]]`，点击仅提示目标笔记，尚不定位或跳转文件。代码与嵌入语法保持原文；聊天正文沿用原有 Markdown 规则。YAML 由 `js-yaml` 的 Core schema 解析，正文双链通过 `remark-wiki-link` 接入统一 Markdown 渲染器，属性与正文复用链接点击处理。
 - **预览分型**：本地图片 / PDF / HTML 经 `lumi-file:` 协议，文本经 `lumi:read-text` 读取前 500 KiB。远端图片走 `lumi-remote:`，文本使用 Range 读取前 500 KiB；PDF 与 HTML 由主 frame 取回后生成 blob iframe。超过 50 MiB 的 UI 预览进入文件较大提示。HTML 使用 `sandbox="allow-scripts"`，不带 `allow-same-origin`；本地文件跨域读取被阻止，远端协议在 webRequest 层拒绝子 frame 请求。
 - **`lumi-file://` 协议**：`electron/main.cjs` 以 `protocol.registerSchemesAsPrivileged` + `protocol.handle` 实现，让 renderer 在 http origin 下安全引用本地文件（绕过 `file://` 限制）。URL 形如 `lumi-file://local/<abs-path>`（固定 host=local，自定义 standard scheme 不允许空 host；各路径段 `encodeURIComponent`）。handler 先 `stat`，`> MAX_SERVE_BYTES`(128MB) 返 413（兜底防超大文件读进内存撑爆主进程），否则按 `PREVIEW_MIME` 设 content-type 返回。
@@ -327,13 +327,9 @@ macOS 关窗后应用驻留 Dock，sidecar 保持运行，Dock 唤起（activate
 
 ## 可调宽边栏
 
-左侧会话栏与统一右栏可拖拽调宽。预览浮卡与执行记录、后台任务同列排列：有预览时使用 `lumi-preview-width`（默认 440px），否则使用 `lumi-rail-width-v2`（默认 256px）；左侧保持 `lumi-sidebar-width`。各宽度由 `useResizableWidth` 持久化到 localStorage，越界或脏值回退默认值。放大预览时暂时隐藏左侧栏和聊天区域，缩回后恢复原布局与右栏宽度；浮卡和 iframe 不重挂载。
+左栏与右栏的宽度、开合状态分别保存。右栏布局（`ToolDock`、`lib/dockLayout.ts`）由嵌套分栏和标签组组成。拖标签到中央合组，拖到边缘分栏；分隔线调节比例。当前组可全屏占用聊天区和工具区，退出后恢复布局。旧浮窗自动转为分栏。关闭最后一个工具标签会自动收起右栏，聊天区占回空间。可以从「模块」单独重新打开工具。布局保存到本机，文件和子代理数据随活动会话切换。窗口变窄时通过右栏开关切换阅读区。
 
-**统一右栏（`RightRail.tsx`）**：执行记录 / 后台任务等以 `RailSection` 模块卡竖排（玻璃材质、节头计数、独立折叠、键盘可达），定时任务会话置顶「执行记录」，通用模块两视图同构往下叠。预览与任务共用整栏一颗收放钮（预览放大时移入右上角）：浮于聊天区右上角（与左侧栏收起钮同线 y≈27、同 ghost/icon-sm 款式），收起时栏宽归零、聊天区铺到窗口边、钮贴右缘；开合状态（`lumi-rail-open`）与宽度两视图共用。收起即停一切隐藏开销（秒表 tick / 执行记录拉取 / 屏外动画合成）。
-
-**侧栏材质**：左右侧栏、文件预览与子代理窗口外壳共用 `--sidebar-background`，随深浅主题切换。右栏模块的内卡通过轻微明暗差区分层级；子代理正文沿用主会话画布，文件预览内容保留自身显示背景。预览放大后继续使用同一外壳底色。
-
-**悬浮栏的层级约定**：两条悬浮玻璃栏（左侧会话栏 / 统一右栏）在 `App.tsx` 里都挂在 `<main>` **之外**、与左侧栏同级的 flex 行上——放进 `<main>` 会被其内的 topStrip 压低一截，顶边对不齐。预览浮卡作为统一右栏的第一个模块；放大时保持同一组件实例，仅切换为铺满工作区的布局。新增右栏模块时挂进 `RightRail` 的 children 即可。
+「活动」列出当前会话的子代理和后台 Bash，定时任务会话还保留执行记录。列表与详情可以并排，共用子代理订阅。没有活动时入口仍可打开。终端模块目前只显示尚未接入的状态。
 
 ## 应用内更新
 
@@ -373,8 +369,8 @@ macOS 关窗后应用驻留 Dock，sidecar 保持运行，Dock 唤起（activate
 | `lumi/agents/tools/providers/artifacts.py` | artifacts 工具（本地元数据收集，无对象存储） |
 | `desktop/src/{font.ts,components/FontPicker.tsx}` | 界面字体偏好（本机字体枚举 + 字号）+ CSS 变量覆写 |
 | `desktop/src/components/CronPage.tsx` | 定时任务管理页 + 执行记录模块（`RunsSection`） |
-| `desktop/src/components/RightRail.tsx` | 统一右栏（收放钮 + `RailSection` 模块卡容器） |
-| `desktop/src/components/PreviewWindow.tsx` | 多 tab 预览浮卡、文件操作菜单与应用内放大 |
+| `desktop/src/components/RightRail.tsx` | 活动区共用的可折叠模块卡 `RailSection` |
+| `desktop/src/components/PreviewWindow.tsx` | 多文件预览、项目目录与文件操作菜单 |
 | `desktop/src/lib/previewState.ts` | 文件去重、相邻 tab 选择与会话隔离状态 |
 | `desktop/src/components/BgTasksDrawer.tsx` | 后台任务模块（`BgTasksSection`，运行中卡片 + 已完成折叠组） |
 | `desktop/src/components/{ProjectsPage,DirBrowser}.tsx` | 项目管理页 + 目录浏览（新建项目） |

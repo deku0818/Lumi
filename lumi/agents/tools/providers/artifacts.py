@@ -8,7 +8,6 @@ Lumi 是本地桌面应用，文件就在本机磁盘上，无需上传对象存
 from __future__ import annotations
 
 import json
-import mimetypes
 import os
 import stat
 
@@ -16,54 +15,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from lumi.agents.runtime.workspace import resolve_tool_path
-
-# kind 决定前端渲染形态：image=缩略图，其余=类型图标卡片。
-# 扩展名优先（mimetypes 对 .md/.ts 等返回 None），mime 兜底。
-_KIND_BY_EXT: dict[str, str] = {
-    ".png": "image",
-    ".jpg": "image",
-    ".jpeg": "image",
-    ".gif": "image",
-    ".webp": "image",
-    ".bmp": "image",
-    ".svg": "image",
-    ".pdf": "pdf",
-    ".mp4": "video",
-    ".mov": "video",
-    ".webm": "video",
-    ".mkv": "video",
-    ".mp3": "audio",
-    ".wav": "audio",
-    ".m4a": "audio",
-    ".flac": "audio",
-    ".zip": "archive",
-    ".tar": "archive",
-    ".gz": "archive",
-    ".rar": "archive",
-    ".7z": "archive",
-    ".doc": "doc",
-    ".docx": "doc",
-    ".ppt": "doc",
-    ".pptx": "doc",
-    ".xls": "sheet",
-    ".xlsx": "sheet",
-    ".csv": "sheet",
-}
-
-
-def _categorize(path: str, mime_type: str) -> str:
-    ext = os.path.splitext(path)[1].lower()
-    if ext in _KIND_BY_EXT:
-        return _KIND_BY_EXT[ext]
-    if mime_type.startswith("image/"):
-        return "image"
-    if mime_type.startswith("video/"):
-        return "video"
-    if mime_type.startswith("audio/"):
-        return "audio"
-    if mime_type.startswith("text/") or mime_type == "application/json":
-        return "text"
-    return "file"
+from lumi.utils.artifact_files import file_metadata
 
 
 class ArtifactsInput(BaseModel):
@@ -85,7 +37,7 @@ ARTIFACTS_DESCRIPTION = """把你产出的文件作为「制品」呈现给用�
 - 临时文件 / 中间产物，不打算给用户看
 
 用户会看到什么：
-- 聊天流里每个文件一张卡片：类型图标 + 文件名 + 类型/大小 + 「在文件夹中显示」
+- 聊天流里每个文件一个紧凑按钮：类型图标 + 文件名；悬停显示路径和大小
 - 点卡片在右侧展开预览面板：图片 / PDF / HTML / Markdown / 文本与代码直接内嵌渲染；
   docx / xlsx / pptx 在窗口内渲染；视频 / 音频 / 其它类型给出「用系统应用打开」
 
@@ -112,14 +64,5 @@ def artifacts(filepaths: list[str]) -> str:
         if not stat.S_ISREG(st.st_mode):
             results.append({"path": path, "error": "不是文件"})
             continue
-        mime_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
-        results.append(
-            {
-                "path": path,
-                "name": os.path.basename(path),
-                "mime_type": mime_type,
-                "size": st.st_size,
-                "kind": _categorize(path, mime_type),
-            }
-        )
+        results.append(file_metadata(path, st.st_size))
     return json.dumps(results, ensure_ascii=False)

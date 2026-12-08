@@ -4,20 +4,18 @@ export type PreviewState = {
   owner: string
   files: Artifact[]
   activePath: string | null
-  expanded: boolean
 }
 
 export const emptyPreviewState: PreviewState = {
   owner: '',
   files: [],
   activePath: null,
-  expanded: false,
 }
 
 export type PreviewAction =
   | { type: 'open'; owner: string; file: Artifact }
   | { type: 'select' | 'close'; path: string }
-  | { type: 'close-all' | 'toggle-expanded' | 'shrink' }
+  | { type: 'close-all' }
 
 export function previewReducer(state: PreviewState, action: PreviewAction): PreviewState {
   switch (action.type) {
@@ -56,11 +54,5 @@ export function previewReducer(state: PreviewState, action: PreviewAction): Prev
     }
     case 'close-all':
       return emptyPreviewState
-    case 'toggle-expanded':
-      if (!state.files.length) return state
-      return { ...state, expanded: !state.expanded }
-    case 'shrink':
-      if (!state.expanded) return state
-      return { ...state, expanded: false }
   }
 }

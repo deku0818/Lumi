@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import ntpath
 import os
+import stat
 import time
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -62,6 +63,7 @@ from lumi.sessions.session_meta import delete_meta, load_all, update_meta
 from lumi.sessions.session_store import list_sessions
 from lumi.sessions.thread_runs import thread_runs
 from lumi.sessions.usage import last_ai_usage
+from lumi.utils.artifact_files import file_metadata
 from lumi.utils.constants import (
     FEISHU_THREAD_PREFIX,
     NOTIFICATION_POLL_INTERVAL,
@@ -508,6 +510,48 @@ async def _list_dir(session: GatewaySession, params: dict) -> dict:
     }
 
 
+def list_project_entries(root: Path, path: str) -> dict:
+    root = root.resolve(strict=True)
+    directory = (root / path).resolve(strict=True)
+    if not directory.is_relative_to(root):
+        raise ValueError("Directory is outside the session workspace")
+    dirs, files = [], []
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            try:
+                if entry.is_symlink() and not Path(entry.path).resolve().is_relative_to(
+                    root
+                ):
+                    continue
+                info = entry.stat()
+            except (
+                FileNotFoundError,
+                NotADirectoryError,
+                PermissionError,
+                RuntimeError,
+            ):
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                dirs.append({"name": entry.name, "path": entry.path})
+            elif stat.S_ISREG(info.st_mode):
+                files.append(file_metadata(entry.path, info.st_size))
+    return {
+        "path": str(directory),
+        "dirs": sorted(dirs, key=lambda d: d["name"].casefold()),
+        "files": sorted(files, key=lambda f: f["name"].casefold()),
+    }
+
+
+async def _list_project_files(session: GatewaySession, params: dict) -> dict:
+    if not session._bridge.workspace_bound:
+        raise ValueError("No workspace bound to this session")
+    return await asyncio.to_thread(
+        list_project_entries,
+        Path(session._bridge.workspace_dir),
+        params.get("path") or "",
+    )
+
+
 async def _make_dir(session: GatewaySession, params: dict) -> dict:
     path = os.path.abspath(os.path.expanduser(params.get("path", "")))
     try:
@@ -804,6 +848,7 @@ _RPC_HANDLERS = {
     "rename_project": _rename_project,
     "set_default_project": _set_default_project,
     "list_dir": _list_dir,
+    "list_project_files": _list_project_files,
     "make_dir": _make_dir,
     "project_overview": _project_overview,
     "set_project_agent": _set_project_agent,

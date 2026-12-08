@@ -6,7 +6,6 @@ const { loadRenderer } = require('./renderer-module.cjs')
 // Run the actual component's layout effects with a viewport that clamps offsets like the DOM.
 function viewport(position, options = {}) {
   const hooks = [], dependencies = []
-  const listeners = new Map()
   let onResize
   let index = 0, layout = [], effects = [], onScroll
   const useEffect = queue => (callback, deps) => {
@@ -27,7 +26,7 @@ function viewport(position, options = {}) {
     process, Buffer, TextEncoder, TextDecoder, setImmediate, clearImmediate,
     require: name => name === 'react' ? react : require(name),
     localStorage: { getItem: () => 'zh' }, navigator: { language: 'zh' },
-    window: { lumi: {}, addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener: type => listeners.delete(type) },
+    window: { lumi: {} },
     ResizeObserver: class { constructor(callback) { onResize = callback } observe() {} disconnect() {} },
   }, ['react', 'react/*', 'react-dom', 'react-dom/*'])
   const element = {
@@ -38,15 +37,14 @@ function viewport(position, options = {}) {
   return {
     element,
     resize() { onResize() },
-    key(event) { listeners.get('keydown')?.(event) },
     scroll(top) { element.scrollTop = top; onScroll() },
     render(loading, rounds, error = '') {
       index = 0; layout = []; effects = []
       const tree = SubagentDetail({
         agent: { agent_id: 'agent', executor: 'codex', cwd: '/tmp', status: 'idle', last_turn_status: 'completed' },
         detail: { rounds, events: [], loading, error, nativeId: null }, position,
-        expanded: true, remote: false, online: true,
-        onBack() {}, onExpand() {}, onRetry() {}, onOpenFile() {}, async onStop() {}, ...options,
+        remote: false, online: true,
+        onBack() {}, onRetry() {}, onOpenFile() {}, async onStop() {}, ...options,
       })
       hooks[0].current = element
       onScroll = findNode(tree, node => node?.props?.ref === hooks[0]).props.onScroll
@@ -55,17 +53,6 @@ function viewport(position, options = {}) {
     },
   }
 }
-
-test('Escape returns from expanded reading and respects an already handled key', () => {
-  let returns = 0
-  const view = viewport({ top: 0, pinned: true }, { onBack: () => returns++ })
-  view.render(false, [])
-  view.key({ key: 'Escape', defaultPrevented: true })
-  view.key({ key: 'Enter', defaultPrevented: false })
-  assert.equal(returns, 0)
-  view.key({ key: 'Escape', defaultPrevented: false })
-  assert.equal(returns, 1)
-})
 
 test('returning to an instance waits for complete history and preserves its reading offset', () => {
   const saved = { top: 300, pinned: false }, view = viewport(saved)
@@ -135,8 +122,8 @@ for (const remote of [false, true]) {
     const round = findNode(tree, node => !!node?.props?.round)
     const segment = findNode(round.type.type(round.props), node => node?.props?.segment?.kind === 'files')
     const card = segment.type(segment.props)
-    assert.equal(card.props.remote, remote)
-    card.props.onOpen(card.props.files[0])
+    const button = findNode(card.type(card.props), node => node?.type === 'button')
+    button.props.onClick()
     assert.deepEqual(JSON.parse(JSON.stringify(opened)), file)
   })
 }

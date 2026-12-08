@@ -9,16 +9,15 @@ import { useLatest } from './useLatest.ts'
 const emptyDetail = { ...emptySubagentTimeline, cursor: 0, nativeId: null as string | null, loading: false, error: '' }
 const EMPTY_AGENTS: SubagentSummary[] = []
 
-export function useSubagents(gateway: Gateway | undefined, owner: string, parentId: string, enabled: boolean, visible: boolean) {
+export function useSubagents(gateway: Gateway | undefined, owner: string, parentId: string, enabled: boolean, visible: boolean, detailVisible: boolean) {
   const [list, setList] = useState({ owner: '', agents: [] as SubagentSummary[], error: '' })
-  const [selection, setSelection] = useState({ owner: '', id: null as string | null, expanded: false })
+  const [selection, setSelection] = useState({ owner: '', id: null as string | null })
   const [feeds, setFeeds] = useState({ owner: '', entries: {} as Record<string, typeof emptyDetail> })
   const cached = useLatest(feeds)
   const observers = useRef(new Map<string, ReturnType<typeof observeSubagent>>())
   const refreshRef = useRef(() => {})
   const positions = useRef(new Map<string, SubagentViewState>())
   const selectedId = selection.owner === owner ? selection.id : null
-  const expanded = !!selectedId && selection.expanded
   const agents = list.owner === owner ? list.agents : EMPTY_AGENTS
   const details = feeds.owner === owner ? feeds.entries : {}
   const positionKey = `${owner}\0${selectedId}`
@@ -71,9 +70,13 @@ export function useSubagents(gateway: Gateway | undefined, owner: string, parent
 
   useEffect(() => {
     const wanted = new Set<string>()
-    if (gateway && enabled && (visible || expanded)) {
-      if (selectedId) wanted.add(selectedId)
-      else for (const agent of agents) if (agent.status === 'running') wanted.add(agent.agent_id)
+    if (gateway && enabled && (visible || detailVisible)) {
+      if (selectedId && detailVisible) wanted.add(selectedId)
+      if (visible) {
+        for (const agent of agents) {
+          if (agent.status === 'running') wanted.add(agent.agent_id)
+        }
+      }
     }
     for (const [id, observer] of observers.current) {
       if (!wanted.has(id)) { observer.close(); observers.current.delete(id) }
@@ -96,14 +99,12 @@ export function useSubagents(gateway: Gateway | undefined, owner: string, parent
       })
       observers.current.set(id, observer)
     }
-  }, [gateway, owner, enabled, visible, expanded, selectedId, agents, cached])
+  }, [gateway, owner, enabled, visible, detailVisible, selectedId, agents, cached])
 
-  const select = useCallback((id: string) => setSelection(old => ({ owner, id, expanded: old.owner === owner && old.expanded })), [owner])
-  const close = useCallback(() => setSelection({ owner, id: null, expanded: false }), [owner])
-  const toggleExpanded = useCallback(() => setSelection(old => ({ ...old, expanded: !old.expanded })), [])
+  const select = useCallback((id: string) => setSelection({ owner, id }), [owner])
   return {
     agents, details, listError: list.owner === owner ? list.error : '',
-    selectedId, expanded, select, close, toggleExpanded, position,
+    selectedId, select, position,
     detail: selectedId ? details[selectedId] ?? emptyDetail : emptyDetail,
     refresh: () => refreshRef.current(),
     retryDetail: () => { if (selectedId) observers.current.get(selectedId)?.refresh() },

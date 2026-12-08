@@ -2,21 +2,22 @@
 
 import json
 
-from lumi.agents.tools.providers.artifacts import _categorize, artifacts
+from lumi.agents.tools.providers.artifacts import artifacts
+from lumi.utils.artifact_files import categorize
 
 
 def test_categorize_by_extension():
-    assert _categorize("a.png", "image/png") == "image"
-    assert _categorize("a.pdf", "application/pdf") == "pdf"
-    assert _categorize("a.mp4", "video/mp4") == "video"
-    assert _categorize("a.docx", "application/octet-stream") == "doc"
-    assert _categorize("a.xlsx", "application/octet-stream") == "sheet"
+    assert categorize("a.png", "image/png") == "image"
+    assert categorize("a.pdf", "application/pdf") == "pdf"
+    assert categorize("a.mp4", "video/mp4") == "video"
+    assert categorize("a.docx", "application/octet-stream") == "doc"
+    assert categorize("a.xlsx", "application/octet-stream") == "sheet"
 
 
 def test_categorize_mime_fallback():
     # 扩展名未知时按 mime 兜底（.md 在部分系统 guess 不出 mime）
-    assert _categorize("a.unknownext", "text/plain") == "text"
-    assert _categorize("a.bin", "application/octet-stream") == "file"
+    assert categorize("a.unknownext", "text/plain") == "text"
+    assert categorize("a.bin", "application/octet-stream") == "file"
 
 
 def test_present_existing_file(tmp_path):

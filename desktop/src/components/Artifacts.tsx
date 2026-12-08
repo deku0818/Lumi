@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { NotePreview } from './NotePreview'
+import {TextDocument,useFileText} from './FileSource'
 import {
   File,
   FileText,
   FileType,
   FileSpreadsheet,
+  ArrowUpRight,
+  FileCode2,
+  Presentation,
   FileX2,
   Image as ImageIcon,
   Film,
   Music,
-  Folder,
   ExternalLink,
   RefreshCw,
   type LucideIcon,
@@ -104,6 +107,8 @@ const KIND_ICON: Record<string, LucideIcon> = {
   doc: FileText,
 }
 export function fileIcon(file: Artifact): LucideIcon {
+  if (['ppt', 'pptx'].includes(ext(file))) return Presentation
+  if (TEXT_EXT.has(ext(file)) && file.kind !== 'sheet') return FileCode2
   return KIND_ICON[file.kind || ''] || File
 }
 
@@ -139,54 +144,23 @@ export function FileCards({
   files,
   onOpen,
   activePath,
-  remote,
 }: {
   files: Artifact[]
   onOpen: (f: Artifact) => void
   activePath?: string
-  remote?: boolean
 }) {
-  const { t } = useI18n()
-  const valid = files.filter((f) => !f.error)
-  if (valid.length === 0) return null
+  const available = files.filter(file => !file.error)
+  if (!available.length) return null
   return (
-    <div className="my-1.5 flex flex-col gap-2">
-      {valid.map((f) => {
-        const Icon = fileIcon(f)
-        const sub = [typeText(f), fmtSize(f.size)].filter(Boolean).join(' · ')
-        const active = f.path === activePath
+    <div className="artifact-links">
+      {available.map(file => {
+        const Icon = fileIcon(file)
         return (
-          <div
-            key={f.path}
-            onClick={() => onOpen(f)}
-            className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition-colors ${
-              active
-                ? 'border-primary bg-primary/[0.07]'
-                : 'border-line hover:border-separator hover:bg-ink/[0.03]'
-            }`}
-          >
-            <span className="grid place-items-center w-[38px] h-[38px] rounded-lg text-muted-foreground bg-ink/[0.06] shrink-0">
-              <Icon size={19} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13.5px] font-medium truncate text-ink/90">
-                {f.name || f.path}
-              </span>
-              <span className="block text-[11.5px] text-muted-foreground mt-0.5">{sub}</span>
-            </span>
-            {!remote && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void window.lumi.revealInFolder?.(f.path)
-                }}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-1.5 text-[13px] font-medium hover:border-separator hover:bg-ink/5 transition-colors"
-              >
-                <Folder size={15} className="text-muted-foreground" />
-                {t('files.showInFolder')}
-              </button>
-            )}
-          </div>
+          <button key={file.path} aria-current={activePath === file.path || undefined}
+            title={[file.path, typeText(file), fmtSize(file.size)].filter(Boolean).join(' · ')}
+            onClick={() => onOpen(file)}>
+            <Icon size={15} /><span>{file.name || file.path}</span><ArrowUpRight size={12} />
+          </button>
         )
       })}
     </div>
@@ -197,12 +171,14 @@ export function FileCards({
 // gw：当前会话所在机器的连接，Office 转换 RPC / 就地安装 / 远程 SSH 文件通道走它；
 // remote：文件在远程后端，内容经 gw.fileUrl 流回，本地打开/访达按钮隐藏
 type PreviewContentProps = {
+  controls?: HTMLElement | null
+  sourceTools?: boolean
   file: Artifact
   gw?: Gateway
   remote?: boolean
 }
 
-export function PreviewContent({ file, gw, remote }: PreviewContentProps): JSX.Element {
+export function PreviewContent({ file, gw, remote, sourceTools, controls }: PreviewContentProps): JSX.Element {
   // 存在性只在打开预览时探测一次（卡片渲染不探）：null=检查中，true/false=结果。
   // nonce 递增 = 「重新检查」重新探测（文件可能又回来了）。远程文件用 HEAD 探测
   // （SSH 文件协议支持），本地走主进程 IPC。
@@ -233,7 +209,7 @@ export function PreviewContent({ file, gw, remote }: PreviewContentProps): JSX.E
 
   return (
     <div className="h-full overflow-auto">
-      {exists === true && <PreviewBody file={file} gw={gw} remote={remote} />}
+      {exists === true && <PreviewBody file={file} gw={gw} remote={remote} sourceTools={sourceTools} controls={controls} />}
       {exists === false && (
         <MissingState file={file} onRecheck={() => setNonce((n) => n + 1)} />
       )}
@@ -265,9 +241,7 @@ function MissingState({ file, onRecheck }: { file: Artifact; onRecheck: () => vo
   )
 }
 
-type PreviewBodyProps = { file: Artifact; gw?: Gateway; remote?: boolean }
-
-export function PreviewBody({ file, gw, remote }: PreviewBodyProps): JSX.Element {
+export function PreviewBody({ file, gw, remote, sourceTools, controls }: PreviewContentProps): JSX.Element {
   const { t } = useI18n()
   const kind = previewKind(file)
   // 远程但无该机连接：宁可报加载失败，也不落回 lumi-file 读本地盘——同路径文件
@@ -288,6 +262,19 @@ export function PreviewBody({ file, gw, remote }: PreviewBodyProps): JSX.Element
   if (kind === 'pdf')
     return <FramePreview url={url} title={file.name || file.path} remote={remote} pdf />
   // html 可能带脚本 → 走 blob 通道（远程）隔离文件访问，见 FramePreview
+  if (sourceTools && (kind === 'text' || kind === 'markdown' || kind === 'html')) {
+    return (
+      <TextDocument
+        controls={controls}
+        url={url}
+        localPath={remote ? undefined : file.path}
+        extension={ext(file)}
+        rich={kind === 'text' ? undefined : kind}
+        size={file.size}
+        html={kind === 'html' ? <FramePreview url={url} title={file.name || file.path} remote={remote} /> : undefined}
+      />
+    )
+  }
   if (kind === 'html')
     return <FramePreview url={url} title={file.name || file.path} remote={remote} />
   if (kind === 'markdown' || kind === 'text')
@@ -451,31 +438,9 @@ function NoPreview({
 
 function TextPreview({ url, localPath, markdown }: { url: string; localPath?: string; markdown: boolean }) {
   const { t } = useI18n()
-  const [text, setText] = useState<string | null>(null)
-  const [err, setErr] = useState(false)
-  useEffect(() => {
-    let alive = true
-    setText(null)
-    setErr(false)
-    // 本地经主进程 IPC 读头 500KB：renderer 对 lumi-file 的 fetch 恒被 CORS 拦（见 main.cjs
-    // lumi:read-text）。远程经 SSH 文件协议按 Range 只取头 500KB，避免整块下载。
-    // slice 仍保留：服务端忽略 Range 时的兜底上限
-    const read = localPath
-      ? window.lumi.readText(localPath)
-      : fetch(url, { headers: { Range: `bytes=0-${500_000 - 1}` } }).then((r) => {
-          // 远程文件通道的非 2xx 带空体：不查状态码会渲染成静默空白
-          // （206 部分内容 r.ok 为真，正常放行）
-          if (!r.ok) throw new Error(`HTTP ${r.status}`)
-          return r.text()
-        })
-    read
-      .then((s) => alive && setText(s.slice(0, 500_000)))
-      .catch(() => alive && setErr(true))
-    return () => {
-      alive = false
-    }
-  }, [url, localPath])
-  if (err) return <div className="p-6 text-sm text-error/80">{t('files.loadFailed')}</div>
+  const result = useFileText(url, localPath)
+  const text = result?.text
+  if (result?.error) return <div className="p-6 text-sm text-error/80">{t('files.loadFailed')}</div>
   if (text == null) return <div className="p-6 text-sm text-muted-foreground">…</div>
   if (markdown) return <NotePreview text={text} />
   return (
