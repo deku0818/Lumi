@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 from dataclasses import dataclass
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from uuid import uuid4
 
+from lumi.gateway.channels.feishu.device_flow import Flows
 from lumi.gateway.channels.feishu.lark_profile import (
     parse_strict_mode,
     profile_status,
@@ -18,26 +15,14 @@ from lumi.gateway.channels.feishu.lark_profile import (
 from lumi.gateway.channels.feishu.scopes import MINUTES_SCOPES
 
 
-@dataclass
-class _Flow:
+@dataclass(frozen=True)
+class _Login:
     profile: str
     device_code: str
-    deadline: float
-    expiry: asyncio.TimerHandle
-    task: asyncio.Task | None = None
 
 
-_flows: dict[str, _Flow] = {}
-
-
-def cancel(auth_id: str) -> dict:
-    """幂等取消；二维码过期 / 关闭表单时回收等待中的整个进程组。"""
-    flow = _flows.pop(auth_id, None)
-    if flow:
-        flow.expiry.cancel()
-        if flow.task:
-            flow.task.cancel()
-    return {"status": "cancelled"}
+_flows: Flows[_Login] = Flows()
+cancel = _flows.cancel
 
 
 def _payload(code: int, out: str) -> dict:
@@ -65,7 +50,7 @@ async def _strict_mode(profile: str) -> str:
 async def start(
     app_id: str, profile: str, *, allow_user_identity: bool = False
 ) -> dict:
-    """校验机器人身份 → 获取设备码 → 本地生成 PNG；不向 desktop 暴露设备码。"""
+    """校验机器人身份 → 获取设备码 → 登记等待；不向 desktop 暴露设备码。"""
     status, detail = await asyncio.to_thread(profile_status, app_id, profile)
     if status != "ok":
         raise ValueError(detail or "请先保存机器人，同步 lark-cli 身份后再授权")
@@ -106,77 +91,29 @@ async def start(
             raise ValueError("飞书未返回有效的授权二维码，请重试")
         loop = asyncio.get_running_loop()
         deadline = loop.time() + expires_in
-        with TemporaryDirectory(prefix="lumi-feishu-auth-") as tmp:
-            code, _ = await run_cli_async(
-                "auth",
-                "qrcode",
-                url,
-                "--output",
-                "auth.png",
-                "--size",
-                "256",
-                profile=profile,
-                cwd=tmp,
-            )
-            if code:
-                raise ValueError("授权二维码生成失败，请检查 lark-cli 版本后重试")
-            png = base64.b64encode(Path(tmp, "auth.png").read_bytes()).decode("ascii")
     except TimeoutError:
         raise ValueError("连接飞书授权超时，请检查网络后重试") from None
 
-    auth_id = uuid4().hex
-    remaining = deadline - loop.time()
-    if remaining <= 0:
-        return {"status": "expired"}
-    _flows[auth_id] = _Flow(
-        profile, device_code, deadline, loop.call_later(remaining, cancel, auth_id)
+    return _flows.open(_Login(profile, device_code), deadline, url)
+
+
+async def _login(login: _Login, remaining: float) -> dict:
+    data = _payload(
+        *await run_cli_async(
+            "auth",
+            "login",
+            "--device-code",
+            login.device_code,
+            "--json",
+            profile=login.profile,
+            timeout=remaining,
+        )
     )
-    return {
-        "status": "waiting",
-        "auth_id": auth_id,
-        "verification_url": url,
-        "qr_code": f"data:image/png;base64,{png}",
-        "expires_in": remaining,
-    }
+    if data.get("event") != "authorization_complete":
+        raise ValueError("飞书未确认授权完成，请重试")
+    return {"status": "authorized"}
 
 
 async def finish(auth_id: str) -> dict:
     """由 CLI 等待扫码并保存 token；返回后 desktop 自动运行妙记体检 / 重建订阅。"""
-    flow = _flows.get(auth_id)
-    if flow is None:
-        return {"status": "expired"}
-    if flow.task:
-        raise ValueError("正在等待此二维码的授权结果")
-    flow.task = asyncio.current_task()
-    try:
-        remaining = flow.deadline - asyncio.get_running_loop().time()
-        if remaining <= 0:
-            return {"status": "expired"}
-        data = _payload(
-            *await run_cli_async(
-                "auth",
-                "login",
-                "--device-code",
-                flow.device_code,
-                "--json",
-                profile=flow.profile,
-                timeout=remaining,
-            )
-        )
-        if data.get("event") != "authorization_complete":
-            raise ValueError("飞书未确认授权完成，请重试")
-        return {"status": "authorized"}
-    except TimeoutError:
-        return {"status": "expired"}
-    except asyncio.CancelledError:
-        # 主动取消已移除 flow，应答挂起的 finish RPC；连接收尾取消仍正常传播。
-        if auth_id in _flows:
-            raise
-        return {
-            "status": "expired"
-            if asyncio.get_running_loop().time() >= flow.deadline
-            else "cancelled"
-        }
-    finally:
-        _flows.pop(auth_id, None)
-        flow.expiry.cancel()
+    return await _flows.wait(auth_id, _login)

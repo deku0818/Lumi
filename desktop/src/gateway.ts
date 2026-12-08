@@ -17,6 +17,8 @@ import type {
   EnvStatus,
   ExternalAgentName,
   FeishuConfig,
+  FeishuRegisterResult,
+  FeishuRegisterStart,
   ForkSessionResult,
   GatewayConnection,
   GatewayOptions,
@@ -381,6 +383,19 @@ export class Gateway {
 
   cancelMinutesAuth(authId: string): Promise<{ status: 'cancelled' }> {
     return this.request('cancel_minutes_auth', { auth_id: authId })
+  }
+
+  // 扫码接入：appId 为空 = 新建或选一个已有应用；非空 = 锁定该应用只补齐权限
+  startFeishuRegister(appId: string): Promise<FeishuRegisterStart> {
+    return this.request('start_feishu_register', { app_id: appId })
+  }
+
+  finishFeishuRegister(authId: string): Promise<FeishuRegisterResult> {
+    return this.request('finish_feishu_register', { auth_id: authId })
+  }
+
+  cancelFeishuRegister(authId: string): Promise<{ status: 'cancelled' }> {
+    return this.request('cancel_feishu_register', { auth_id: authId })
   }
 
   // —— 环境工具箱：agent 任务工具链（uv/rg/node + 飞书组件）的探测与安装 ——
