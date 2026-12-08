@@ -63,7 +63,10 @@ class FeishuChannelConfig(ChannelRuntimeConfig):
         description="机器人稳定标识（8 hex，store 保存时生成）：manager 槽位、"
         "会话 thread 命名空间、lark-cli profile 名都由它派生",
     )
-    name: str = Field(default="飞书机器人", description="展示名（仅本机 UI 用）")
+    name: str = Field(
+        default="飞书机器人",
+        description="展示名：desktop 扫码接入时取机器人在飞书里的名称，CLI 可自定",
+    )
     enabled: bool = Field(default=False, description="是否启用飞书 Channel")
     app_id: str = Field(default="", description="飞书应用 App ID（支持 ${ENV} 引用）")
     app_secret: str = Field(

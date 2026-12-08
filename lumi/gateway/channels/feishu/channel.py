@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import json
 import threading
 from contextlib import suppress
 from typing import Any
@@ -24,7 +23,7 @@ from lumi.gateway.channels.feishu.bridge_pool import BridgePool
 from lumi.gateway.channels.feishu.daily_dream import daily_dream_loop
 from lumi.gateway.channels.feishu.directory import FeishuDirectory
 from lumi.gateway.channels.feishu.inbound import FeishuInbound
-from lumi.gateway.channels.feishu.lark_call import lark_call
+from lumi.gateway.channels.feishu.lark_call import bot_info, lark_call
 from lumi.gateway.channels.feishu.lark_loop import use_loop_in_this_thread
 from lumi.gateway.channels.feishu.minutes import ensure_subscription
 from lumi.gateway.channels.feishu.streaming import FeishuStreaming, card_json, grey
@@ -339,27 +338,7 @@ class FeishuChannel:
             )
 
     def _fetch_bot_open_id(self) -> str | None:
-        """调 /open-apis/bot/v3/info 获取机器人自身 open_id。"""
-        import lark_oapi as lark
-
-        request = (
-            lark.BaseRequest.builder()
-            .http_method(lark.HttpMethod.GET)
-            .uri("/open-apis/bot/v3/info")
-            .token_types({lark.AccessTokenType.APP})
-            .build()
-        )
-        response = lark_call("bot/v3/info", lambda: self._client.request(request))
-        if response is None:
-            return None
-        try:
-            data = json.loads(response.raw.content)
-        except Exception as e:
-            logger.warning(f"解析 Feishu bot 信息异常: {e}")
-            return None
-        # bot 字段在顶层（lark SDK 自家的 bot_identity 同样按"data 或顶层"取）
-        bot = (data.get("data") or data).get("bot") or {}
-        return bot.get("open_id")
+        return bot_info(self._client).get("open_id")
 
     # ── 权限 ──
     def is_allowed(self, sender_id: str) -> bool:

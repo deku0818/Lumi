@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from lumi.utils.logger import logger
@@ -48,3 +49,23 @@ def lark_call(op: str, fn: Any, *, level: str = "warning") -> Any:
     """
     resp, _code, _reason = lark_call_classified(op, fn, level=level)
     return resp
+
+
+def bot_info(client: Any) -> dict:
+    """应用自身的机器人信息（``open_id`` / ``app_name`` 等）；取不到返回空 dict。"""
+    import lark_oapi as lark
+
+    request = (
+        lark.BaseRequest.builder()
+        .http_method(lark.HttpMethod.GET)
+        .uri("/open-apis/bot/v3/info")
+        .token_types({lark.AccessTokenType.APP})
+        .build()
+    )
+    response = lark_call("bot/v3/info", lambda: client.request(request))
+    if response is None:
+        return {}
+    # 走到这里 lark 已判定响应成功，其 body 必是合法 JSON。
+    # bot 字段在顶层（lark SDK 自家的 bot_identity 同样按"data 或顶层"取）
+    data = json.loads(response.raw.content)
+    return (data.get("data") or data).get("bot") or {}
