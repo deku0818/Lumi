@@ -10,6 +10,7 @@ import {
   Moon,
   SquarePen,
   Plus,
+  QrCode,
   Send,
   ShieldCheck,
 } from 'lucide-react'
@@ -23,6 +24,8 @@ import type {
 } from '../types'
 import { useEnvInstall } from './useEnvInstall'
 import { useMinutesAuth } from './useMinutesAuth'
+import { useFeishuRegister } from './useFeishuRegister'
+import { useCountdown } from '@/hooks/useCountdown'
 import type { Gateway } from '../gateway'
 import { useI18n, type Translate } from '../i18n'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -41,7 +44,6 @@ import {
   Section,
   SegmentedControl,
   StatusDot,
-  SecretInput,
   TextInput,
   type StatusTone,
 } from './SettingsKit'
@@ -362,6 +364,16 @@ function FeishuForm({
   const set = (patch: Partial<FeishuConfig>) => setCfg((c) => ({ ...c, ...patch }))
   useEffect(() => onDraft(cfg), [cfg, onDraft])
 
+  // 扫码接入：凭证与名称只来自飞书（不手填）。scanned 每确认一次 +1，驱动体检重跑
+  const [scanned, setScanned] = useState(0)
+  const register = useFeishuRegister(gw, (mode, app) => {
+    // 名称归飞书：换应用时取不到就回默认名，不留着上一个应用的名字
+    if (mode === 'connect') set({ ...app, name: app.name || t('channels.feishuBot') })
+    else if (app.name) set({ name: app.name })
+    setScanned((n) => n + 1)
+  })
+  const connecting = register.mode === 'connect'
+
   // 接入体检：权限 / 事件订阅 / 版本发布任缺其一，机器人都是「连上了但不回消息」，
   // 且开放平台不报任何错。四项由一次「应用版本信息」查询判定。
   const setup = useDiagnose(() =>
@@ -395,16 +407,17 @@ function FeishuForm({
     gw?.envStatus().then((s) => {
       if (s.installing === 'lark-cli' || s.installing === 'feishu-skills') seed(s.installing)
     }).catch(() => {})
-    // 只在弹窗打开时查一次；凭证改动后靠「重新检查」手动触发，输入途中不打扰
+    // 只在弹窗打开时查一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 换绑定项目即换技能包检测/安装落点，体检跟着刷新。打开时也经此跑首查
-  // （本地环境两项不依赖凭证；无凭证时远程侧报「缺少凭证」同样是信息）
+  // 换绑定项目即换技能包检测/安装落点，扫码确认即换了应用或补了权限，体检都跟着刷新。
+  // 打开时也经此跑首查（本地环境两项不依赖凭证；无凭证时远程侧报「缺少凭证」同样是信息）
   useEffect(() => {
     setup.run()
+    if (scanned && cfg.minutes_enabled) minutes.run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg.workspace])
+  }, [cfg.workspace, scanned])
 
   const allowAll = cfg.allow_from.includes('*')
 
@@ -459,21 +472,36 @@ function FeishuForm({
             </>
           }
         >
-          <Field label={t('channels.botName')} hint={t('channels.botNameHint')}>
-            <TextInput
-              value={cfg.name}
-              onChange={(e) => set({ name: e.target.value })}
-              placeholder={t('channels.feishuBot')}
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="App ID" hint={t('channels.appIdHint')}>
-              <TextInput value={cfg.app_id} onChange={(e) => set({ app_id: e.target.value })} placeholder="cli_…" />
-            </Field>
-            <Field label="App Secret">
-              <SecretInput value={cfg.app_secret} onChange={(e) => set({ app_secret: e.target.value })} placeholder="●●●●" />
-            </Field>
-          </div>
+          {cfg.app_id && (
+            <div className="flex items-center gap-3">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-info/15 text-info">
+                <Send size={16} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm">{cfg.name}</div>
+                <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{cfg.app_id}</div>
+              </div>
+              {!connecting && (
+                <Button variant="outline" size="sm" className="h-8 shrink-0 text-[11px]" onClick={() => register.start()}>
+                  {t('channels.scan.switch')}
+                </Button>
+              )}
+            </div>
+          )}
+          {connecting ? (
+            <ScanFlow register={register} />
+          ) : !cfg.app_id && (
+            <div className="flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-3">
+              <QrCode size={18} className="shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs">{t('channels.scan.title')}</div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">{t('channels.scan.desc')}</div>
+              </div>
+              <Button size="sm" className="h-8 shrink-0 text-[11px]" onClick={() => register.start()}>
+                {t('channels.scan.start')}
+              </Button>
+            </div>
+          )}
           {/* 绑定项目归凭证组：它是体检的输入——技能包按此项目检测与安装，所见即所得。
               必选、无兜底：未绑定则保存按钮禁用，后端也拒绝启用；切换已绑定项目会弹重置提醒 */}
           <Field
@@ -505,6 +533,7 @@ function FeishuForm({
             onFix={onFix}
             onNavigate={onNavigate}
             fixProgress={fixProgress}
+            grant={gw && <GrantFix register={register} appId={cfg.app_id} />}
           />
         </GroupCard>
 
@@ -641,7 +670,7 @@ function MinutesPanel({ diagnosis, gw, config }: {
 }) {
   const { t } = useI18n()
   const auth = useMinutesAuth(gw, config, diagnosis.run)
-  const { state, seconds } = auth
+  const { state } = auth
   if (state.phase === 'idle') return (
     <CheckPanel key={panelKey(diagnosis.checks)} {...diagnosis}
       subject={t('channels.minutesSubject')} ready={t('channels.minutesReady')}
@@ -684,16 +713,14 @@ function MinutesPanel({ diagnosis, gw, config }: {
             {state.phase === 'applying' && <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground"><Loading />{t('channels.auth.applyingHint')}</div>}
             {state.phase === 'preparing' && <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground"><Loading />{t('channels.auth.preparingQr')}</div>}
             {state.phase === 'waiting' && (
-              <div className="mt-3 flex flex-wrap items-center gap-4 rounded-lg border border-line bg-surface/60 p-3">
-                <img src={state.qrCode} alt={t('channels.auth.qrAlt')} className="size-32 shrink-0 rounded-lg bg-white p-2" />
-                <div className="min-w-0 flex-1 basis-40">
-                  <div className="text-xs font-semibold">{t('channels.auth.scan')}</div>
-                  <p className="mt-1 mb-2 text-[11px] text-muted-foreground">{t('channels.auth.scanHint')}</p>
-                  <Button asChild variant="outline" size="sm" className="h-8 text-[11px]">
-                    <a href={state.url} target="_blank" rel="noreferrer">{t('channels.auth.browser')}</a>
-                  </Button>
-                  <div className="mt-2 text-[11px] text-muted-foreground">{t('channels.auth.expires', { time: `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}` })}</div>
-                </div>
+              <div className="mt-3">
+                <ScanCard
+                  qrCode={state.qrCode}
+                  url={state.url}
+                  expiresAt={state.expiresAt}
+                  title={t('channels.auth.scan')}
+                  hint={t('channels.auth.scanHint')}
+                />
               </div>
             )}
             {(state.phase === 'error' || state.phase === 'expired') && (
@@ -746,6 +773,7 @@ function CheckPanel({
   onNavigate,
   fixProgress,
   onAuthorize,
+  grant,
 }: ReturnType<typeof useDiagnose> & {
   subject: string
   ready: string
@@ -755,6 +783,8 @@ function CheckPanel({
   onNavigate?: (tab: string) => void
   fixProgress?: Record<string, EnvProgress>
   onAuthorize?: () => void
+  // 扫码补齐：check.fix_grant 为真的行以它取代开放平台链接
+  grant?: ReactNode
 }) {
   const { t } = useI18n()
   const bad = checks?.filter((c) => c.tone === 'error') ?? []
@@ -866,6 +896,7 @@ function CheckPanel({
                   onNavigate={onNavigate}
                   progress={fixProgress?.[c.fix_action]}
                   onAuthorize={onAuthorize}
+                  grant={c.fix_grant ? grant : undefined}
                 />
               </div>
             ))}
@@ -902,12 +933,14 @@ function CheckRow({
   onNavigate,
   progress,
   onAuthorize,
+  grant,
 }: {
   check: DiagnoseCheck
   onFix?: (action: EnvInstallTarget) => void
   onNavigate?: (tab: string) => void
   progress?: EnvProgress
   onAuthorize?: () => void
+  grant?: ReactNode
 }) {
   const { t } = useI18n()
   // const 收窄让闭包里也保持 EnvInstallTarget 类型（直接用 check.fix_action 在回调内不收窄）
@@ -932,10 +965,11 @@ function CheckRow({
             {check.fix_cmd}
           </div>
         )}
-        {check.fix_url && !(check.fix_auth && onAuthorize) && (
+        {grant}
+        {check.fix_url && !(check.fix_auth && onAuthorize) && !grant && (
           <FixLink href={check.fix_url}>{t('channels.openPlatform')}</FixLink>
         )}
-        {check.fix_note && (
+        {check.fix_note && !grant && (
           <div className="text-[11px] text-muted-foreground mt-1">{check.fix_note}</div>
         )}
         {check.fix_auth && check.key === 'scope' && onAuthorize && (
@@ -984,5 +1018,81 @@ function FixLink({ href, onClick, children }: { href?: string; onClick?: () => v
     <button onClick={onClick} className={fixLinkClass}>
       {children}
     </button>
+  )
+}
+
+// 设备码二维码卡：妙记用户授权与扫码接入共用。onCancel 省略 = 取消入口在别处（妙记在头行）
+function ScanCard({ qrCode, url, expiresAt, title, hint, onCancel }: {
+  qrCode: string
+  url: string
+  expiresAt: number
+  title: string
+  hint: string
+  onCancel?: () => void
+}) {
+  const { t } = useI18n()
+  const seconds = useCountdown(expiresAt)
+  const time = `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`
+  return (
+    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-surface/60 p-3">
+      <img src={qrCode} alt={title} className="size-32 shrink-0 rounded-lg bg-white p-2" />
+      <div className="min-w-0 flex-1 basis-40">
+        <div className="text-xs font-semibold">{title}</div>
+        <p className="mt-1 mb-2 text-[11px] text-muted-foreground">{hint}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm" className="h-8 text-[11px]">
+            <a href={url} target="_blank" rel="noreferrer">{t('channels.scan.browser')}</a>
+          </Button>
+          {onCancel && (
+            <Button variant="ghost" size="sm" className="h-8 text-[11px]" onClick={onCancel}>{t('common.cancel')}</Button>
+          )}
+        </div>
+        <div className="mt-2 text-[11px] text-muted-foreground">{t('channels.auth.expires', { time })}</div>
+      </div>
+    </div>
+  )
+}
+
+type Register = ReturnType<typeof useFeishuRegister>
+
+function ScanFlow({ register }: { register: Register }) {
+  const { t } = useI18n()
+  const { state } = register
+  if (state.phase === 'idle') return null
+  if (state.phase === 'preparing')
+    return <div className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground"><Loading />{t('channels.scan.preparing')}</div>
+  if (state.phase === 'waiting')
+    return (
+      <ScanCard
+        qrCode={state.qrCode}
+        url={state.url}
+        expiresAt={state.expiresAt}
+        title={t(`channels.scan.${state.mode}.title`)}
+        hint={t(`channels.scan.${state.mode}.hint`)}
+        onCancel={register.cancel}
+      />
+    )
+  const failed = state.phase === 'error'
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span role={failed ? 'alert' : undefined} className={cn('min-w-0 break-words text-[11px]', failed ? 'text-error' : 'text-muted-foreground')}>
+        {failed ? state.message : t(`channels.scan.${state.phase}`)}
+      </span>
+      <Button size="sm" className="h-8 shrink-0 text-[11px]" onClick={register.retry}>{t('channels.scan.retry')}</Button>
+      <Button variant="ghost" size="sm" className="h-8 shrink-0 text-[11px]" onClick={register.cancel}>{t('common.cancel')}</Button>
+    </div>
+  )
+}
+
+function GrantFix({ register, appId }: { register: Register; appId: string }) {
+  const { t } = useI18n()
+  return (
+    <div className="mt-2">
+      {register.mode === 'grant' ? (
+        <ScanFlow register={register} />
+      ) : (
+        <Button size="sm" className="h-8 text-[11px]" onClick={() => register.start(appId)}>{t('channels.scan.grant')}</Button>
+      )}
+    </div>
   )
 }

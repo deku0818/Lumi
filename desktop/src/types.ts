@@ -602,10 +602,20 @@ export interface FeishuConfig {
 // 一项检查的三态。warn = 通过但有功能降级（如缺可选权限）：仍算就绪，
 // 但汇总条不得宣称「全部生效」，否则与详情里的「暂不可用」自相矛盾。
 export type CheckTone = 'ok' | 'warn' | 'error'
-export type MinutesAuthStart =
-  | { status: 'expired' }
-  | { status: 'restricted' }
-  | { status: 'waiting'; auth_id: string; verification_url: string; qr_code: string; expires_in: number }
+// 设备码流程发起成功：二维码已出，等用户在飞书里确认（妙记授权与扫码接入共用）
+type ScanWaiting = { status: 'waiting'; auth_id: string; verification_url: string; qr_code: string; expires_in: number }
+export type MinutesAuthStart = { status: 'expired' } | { status: 'restricted' } | ScanWaiting
+
+// 扫码接入拿到的飞书应用；name 是机器人在飞书里的名称，取不到为空串
+export interface FeishuApp {
+  app_id: string
+  app_secret: string
+  name: string
+}
+export type FeishuRegisterStart = { status: 'expired' } | ScanWaiting
+export type FeishuRegisterResult =
+  | ({ status: 'ok' } & FeishuApp)
+  | { status: 'denied' | 'expired' | 'cancelled' }
 
 export interface DiagnoseCheck {
   // 接入：credentials/scopes/events/version；妙记：cli/auth/scope/subscription
@@ -615,6 +625,8 @@ export interface DiagnoseCheck {
   detail: string
   fix_cmd: string
   fix_auth?: boolean
+  // 缺的权限可就地扫码补齐（desktop 以此取代 fix_url / fix_note）
+  fix_grant?: boolean
   fix_url: string
   fix_note: string
   // 接在 detail 之后加粗显示（如「哪些功能不可用」），由后端给定

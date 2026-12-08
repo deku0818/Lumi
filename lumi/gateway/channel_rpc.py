@@ -115,6 +115,24 @@ async def _cancel_minutes_auth(params: dict) -> dict:
     return minutes_auth.cancel(params.get("auth_id") or "")
 
 
+async def _start_feishu_register(params: dict) -> dict:
+    from lumi.gateway.channels.feishu import register
+
+    return await register.start(params.get("app_id") or "")
+
+
+async def _finish_feishu_register(params: dict) -> dict:
+    from lumi.gateway.channels.feishu import register
+
+    return await register.finish(params.get("auth_id") or "")
+
+
+async def _cancel_feishu_register(params: dict) -> dict:
+    from lumi.gateway.channels.feishu import register
+
+    return register.cancel(params.get("auth_id") or "")
+
+
 async def _diagnose_setup(params: dict) -> dict:
     cfg = FeishuChannelConfig.model_validate(params.get("config") or {})
     return {"checks": await diagnose_bot(cfg, minutes=False)}
@@ -162,5 +180,8 @@ HANDLERS = {
     "start_minutes_auth": _start_minutes_auth,
     "finish_minutes_auth": _finish_minutes_auth,
     "cancel_minutes_auth": _cancel_minutes_auth,
+    "start_feishu_register": _start_feishu_register,
+    "finish_feishu_register": _finish_feishu_register,
+    "cancel_feishu_register": _cancel_feishu_register,
     "diagnose_feishu_setup": _diagnose_setup,
 }

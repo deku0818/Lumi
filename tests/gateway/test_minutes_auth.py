@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -34,9 +32,6 @@ def cli(monkeypatch):
                     "hint": "untrusted CLI instructions",
                 }
             )
-        if "qrcode" in args:
-            Path(kwargs["cwd"], "auth.png").write_bytes(b"PNG fixture")
-            return 0, ""
         return 0, json.dumps({"event": "authorization_complete"})
 
     monkeypatch.setattr(minutes_auth, "run_cli_async", run)
@@ -61,16 +56,19 @@ async def test_rpc_authorizes_only_the_robot_profile_and_keeps_device_code_on_ba
     assert started["status"] == "waiting"
     assert 0 < started["expires_in"] <= 180
     assert "secret" not in json.dumps(started) and "hint" not in started
-    assert base64.b64decode(started["qr_code"].split(",", 1)[1]) == b"PNG fixture"
-    assert not Path(cli[2][2]["cwd"]).exists()  # 二维码临时文件已删除
+    assert started["qr_code"].startswith("data:image/png;base64,")
     assert all(profile == "bot-a" for _, profile, _ in cli)
     assert cli[1][0][-1] == ",".join(MINUTES_SCOPES)
-    assert cli[2][0][2] == started["verification_url"]  # opaque URL 原样编码
+    # opaque URL 原样下发
+    assert (
+        started["verification_url"]
+        == "https://accounts.feishu.cn/verify?code=abc%2Bdef"
+    )
     result = await channel_rpc.HANDLERS["finish_minutes_auth"](
         {"auth_id": started["auth_id"]}
     )
     assert result == {"status": "authorized"}
-    assert cli[3][1] == "bot-a" and "secret-bot-a" in cli[3][0]
+    assert cli[-1][1] == "bot-a" and "secret-bot-a" in cli[-1][0]
     assert not minutes_auth._flows
 
 

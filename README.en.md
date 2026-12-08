@@ -44,7 +44,7 @@ Turn on "Meeting Minutes" and complete user authorization. When a recording or c
 - **Collaborate by @-ing it in groups** — replies only when @-mentioned by default (or set it to answer everything); reads images directly, and auto-downloads and reads files (PDF / code / text).
 - **Slash commands** — `/help` `/stop` `/clear` `/compact` and more, plus your project's own skill commands (like `/commit`).
 - **Daily memory upkeep** — on schedule, it distills memory and compacts history for sessions with new messages, so long-running group chats don't grow forever.
-- **One-stop setup check** — enter your App ID / Secret in the desktop app and it tells you in one click which step failed (credentials, permissions, event subscription, version release), with pre-filled links straight to the Feishu Open Platform.
+- **Scan to connect + one-stop setup check** — scan with Feishu in the desktop app to create (or pick) the bot app, with credentials, permissions, event subscription and version release set up for you; the check tells you which step failed, and a second scan grants any missing permissions.
 
 > 🚧 **More channels coming.** Feishu is Lumi's first IM channel, and the channel layer is designed to be pluggable — Telegram, WeChat, Slack and others are on the roadmap. Which one should come first? Let us know in [Issues](https://github.com/deku0818/Lumi/issues).
 

@@ -277,8 +277,7 @@ def diagnose(app_id: str, app_secret: str) -> list[dict]:
         return _fail(
             "缺少 App ID 或 App Secret",
             "需先填写凭证",
-            detail="在开放平台「凭证与基础信息」页复制",
-            fix_url="https://open.feishu.cn/app",
+            detail="桌面端用上方的扫码接入；命令行用 lumi feishu config 填写",
         )
 
     # ① 凭证：拉版本信息本身就验证了 app_id / app_secret，后三项也复用这份数据。
@@ -300,6 +299,7 @@ def diagnose(app_id: str, app_secret: str) -> list[dict]:
             "需先开通体检权限",
             detail="凭证有效，但读取应用版本信息需要 " + "、".join(SETUP_SCOPES),
             fix_url=auth_url(app_id, ALL_SCOPES),
+            fix_grant=True,
             fix_note="链接已预填机器人所需的全部权限，开通后发布版本，再回来重新检查",
         )
     if code == _NO_VERSION:
@@ -345,6 +345,7 @@ def diagnose(app_id: str, app_secret: str) -> list[dict]:
                 + "、".join(missing)
                 + (f"；另缺可选权限，将失去：{'、'.join(lost)}" if lost else ""),
                 fix_url=auth_url(app_id, ALL_SCOPES),
+                fix_grant=True,
                 fix_note="链接已预填全部权限（含可选），开通后需发布版本才生效",
             )
         )
@@ -359,6 +360,7 @@ def diagnose(app_id: str, app_secret: str) -> list[dict]:
                 emphasis="、".join(lost),
                 # 可选项不拦路但仍给链接：想补的人不该再去翻文档找 scope 名
                 fix_url=auth_url(app_id, ALL_SCOPES) if lost else "",
+                fix_grant=bool(lost),
                 fix_note="开通后需发布版本才生效" if lost else "",
             )
         )

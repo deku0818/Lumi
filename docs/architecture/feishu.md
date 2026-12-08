@@ -300,6 +300,24 @@ FAILED 不上抛），成功与否看**快照时刻有没有推进**（`record_t
   lark WS 实际连接（`_ws_client._conn` 非空）+ bot_open_id 为准，掉线/重连期间如实回落
   connecting；启动失败（未装 lark / 缺凭证 / 异常）→ `error` 带原因，UI 直接显示。
 
+## 扫码接入（register.py + device_flow.py）
+
+desktop 不让用户手填凭证：点「扫码接入」→ 在飞书里新建应用或选一个已有应用 → App ID、
+App Secret 与机器人名称回填，权限、事件订阅、版本发布由飞书一并配好。
+
+- **协议**：飞书「应用注册」设备流（`accounts.feishu.cn/oauth/v1/app/registration`，
+  `action=begin` 取设备码与确认链接，`action=poll` 轮询到 `client_id` / `client_secret`）。
+  未见于开放平台文档，参数沿用官方 Node SDK `registerApp`。
+- **权限清单随链接下发**：确认链接带 `addons`（JSON → gzip → URL-safe base64），内容取自
+  `scopes.py` 的 `ALL_SCOPES` 与 `MESSAGE_EVENT`——与接入体检同源，扫完即体检全绿。
+- **补齐权限是同一条流程**：链接带 `clientID=<app_id>` 即锁定该应用，只追加清单里缺的
+  权限并发布新版本。体检「缺权限」行的 `fix_grant` 让 desktop 就地出码；CLI 仍用 `fix_url`。
+- **选已有应用不是只读操作**：飞书会为它追加事件订阅并发布一个新版本。
+- **生命周期与妙记授权共用**（`device_flow.Flows`）：设备码只留在后端，desktop 持
+  `auth_id`；过期 / 取消 / 连接断开统一回收。
+- **不覆盖**：Lark 国际版租户（渠道本身只连飞书域名）；妙记的用户身份权限与事件仍走
+  `minutes_auth.py`。
+
 ## 接入体检（setup.py + checks.py + scopes.py）
 
 机器人不工作有三个彼此独立的成因——权限没开、事件没订、版本没发——**三者的表现完全一样**：
@@ -319,7 +337,7 @@ FAILED 不上抛），成功与否看**快照时刻有没有推进**（`record_t
   主流程的问题。
 - **共用结构**：`checks.py` 的 `Check` + `blocked_tail` 由接入体检与妙记诊断共用，desktop 侧对应
   `CheckPanel` / `CheckRow` + `useDiagnose`（`DiagnoseCheck` 类型）。失败项带 `fix_url` 直达开放
-  平台，权限链接预填全部所需 scope（`scopes.py` 的 `auth_url`，`token_type=tenant` 停在应用身份 tab）。
+  平台（缺权限的行另带 `fix_grant`，desktop 以扫码补齐取代链接），权限链接预填全部所需 scope（`scopes.py` 的 `auth_url`，`token_type=tenant` 停在应用身份 tab）。
 - **三色 `tone` 由后端定**（`ok|warn|error`，非 `ok`+`warn` 两个布尔）：两布尔能拼出
   `ok=False,warn=True` 这种非法组合，且前端拿到后第一件事就是拼回三态。前端只留配色表。
 - **SDK 调用一律走 `lark_call_classified`**（`lark_call.py`），它返回 `(resp, code, reason)`：
@@ -361,6 +379,8 @@ desktop `设置 → 渠道`（`ChannelsPanel.tsx`，进 `SettingsDialog`）：�
 | `channels/feishu/parse.py` | 纯函数：content 解析（正文 / 媒体引用 / @ 姓名）、会话 key → thread、`<env>` 条目、/help 正文 |
 | `channels/feishu/outbound.py` | BridgeEvent 事件泵 |
 | `channels/feishu/streaming.py` `throttle.py` `update_queue.py` | CardKit 打字机卡片 |
+| `channels/feishu/register.py` | 扫码接入：应用注册设备流，回传凭证与名称，补齐权限 |
+| `channels/feishu/device_flow.py` | 设备码等待登记（与妙记授权共用的过期 / 取消生命周期） |
 | `channels/feishu/setup.py` | 接入体检：凭证 / 权限 / 事件订阅 / 版本发布 |
 | `channels/feishu/scopes.py` | 所需权限与事件常量 + 开放平台直达链接（单一事实源） |
 | `channels/feishu/checks.py` | 诊断结果结构 `Check` + `blocked_tail`（与妙记共用） |
