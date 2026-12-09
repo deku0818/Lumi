@@ -1,12 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react'
 import { useI18n } from '../i18n'
 import type { Gateway } from '../gateway'
 import type { Artifact } from '../types'
 import { basename, errorMessage, WIN_PATH } from '../lib/utils'
+import { ProjectFileFilter } from './ProjectFileFilter'
+import type { ProjectSearchFile } from './useProjectFileSearch'
 import { fileIcon } from './Artifacts'
 
+type Listing = Awaited<ReturnType<Gateway['listProjectFiles']>>
+type Directory = { dirs: Listing['dirs']; files: ProjectSearchFile[] }
+type DirectoryCache = { version: string | null; entries: Map<string, Directory | string> }
+
+function entriesForVersion(cache: DirectoryCache | null, version: string | null) {
+  if (cache && (cache.version === null || cache.version === version)) return cache.entries
+}
+
 type BranchProps = {
+  directories: DirectoryCache['entries'] | undefined
+  onListed: (directory: string, result: Listing | string) => void
   expansion: ReturnType<typeof useDirectoryExpansion>
   gateway: Gateway
   path: string
@@ -19,9 +31,12 @@ function directoryKey(path: string) {
 
 export function useDirectoryExpansion(activePath: string | null) {
   const [paths, setPaths] = useState<ReadonlySet<string>>(() => new Set())
+  const filteredSelection = useRef<string | null>(null)
   useEffect(() => {
-    if (!activePath) return
-    const path = directoryKey(activePath)
+    const path = directoryKey(activePath ?? '')
+    const preserve = path === filteredSelection.current
+    filteredSelection.current = null
+    if (!activePath || preserve) return
     setPaths((previous) => {
       const next = new Set(previous)
       for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
@@ -31,6 +46,10 @@ export function useDirectoryExpansion(activePath: string | null) {
     })
   }, [activePath])
   return {
+    preserveOnOpen(path: string) {
+      const key = directoryKey(path)
+      if (key !== directoryKey(activePath ?? '')) filteredSelection.current = key
+    },
     isOpen: (path: string) => paths.has(directoryKey(path)),
     toggle(path: string) {
       const key = directoryKey(path)
@@ -42,6 +61,26 @@ export function useDirectoryExpansion(activePath: string | null) {
       })
     },
     collapseAll: () => setPaths(new Set()),
+  }
+}
+
+function projectPath(directory: string, relative: string) {
+  const windows = WIN_PATH.test(directory)
+  const separator = windows ? '\\' : '/'
+  const prefix = directory.endsWith('/') || directory.endsWith(separator) ? directory : directory + separator
+  return prefix + (windows ? relative.replaceAll('/', separator) : relative)
+}
+
+function projectDirectory(root: string, path: string, listing: Listing): Directory {
+  const relative = path.slice(root.length)
+  const prefix = (WIN_PATH.test(root) ? relative.replaceAll('\\', '/') : relative).replace(/^\/+/, '')
+  // Preserve the session's spelling when the gateway resolves a symlinked project root.
+  return {
+    dirs: listing.dirs.map(({ name }) => ({ name, path: projectPath(path, name) })),
+    files: listing.files.map(file => {
+      const name = file.name ?? basename(file.path)
+      return { ...file, name, path: projectPath(path, name), relative_path: prefix ? prefix + '/' + name : name }
+    }),
   }
 }
 
@@ -65,39 +104,22 @@ function FolderRow(props: BranchProps & { name: string }) {
     </div>
   )
 }
-function Branch({ gateway, path, activePath, onOpen, expansion }: BranchProps) {
+function Branch(props: BranchProps) {
+  const { gateway, path, activePath, onOpen, onListed, directories } = props
   const { t } = useI18n()
-  const [result, setResult] = useState<Awaited<ReturnType<Gateway['listProjectFiles']>> | string | null>(null)
+  const result = directories?.get(path)
   const [revision, retry] = useState(0)
   useEffect(() => {
     let alive = true
     gateway.listProjectFiles(path).then(
-      (r) => {
-        if (!alive) return
-        if (r.path === path) {
-          setResult(r)
-          return
-        }
-        // The session may use a symlinked project path while the gateway lists its real directory.
-        const prefix =
-          path.endsWith('/') || (WIN_PATH.test(path) && path.endsWith('\\'))
-            ? path
-            : path + (WIN_PATH.test(path) ? '\\' : '/')
-        setResult({
-          ...r,
-          dirs: r.dirs.map((dir) => ({ ...dir, path: prefix + dir.name })),
-          files: r.files.map((file) => ({ ...file, path: prefix + basename(file.path) })),
-        })
-      },
-      (e) => {
-        if (alive) setResult(errorMessage(e))
-      },
+      result => { if (alive) onListed(path, result) },
+      error => { if (alive) onListed(path, errorMessage(error)) },
     )
     return () => {
       alive = false
     }
-  }, [gateway, path, revision])
-  if (result === null) return <small>{t('chat.loading')}</small>
+  }, [gateway, path, revision, onListed])
+  if (result === undefined) return <small>{t('chat.loading')}</small>
   if (result === '未知方法: list_project_files')
     return <small role="status">{t('dock.backendUpgrade')}</small>
   if (typeof result === 'string')
@@ -111,14 +133,7 @@ function Branch({ gateway, path, activePath, onOpen, expansion }: BranchProps) {
   return (
     <>
       {result.dirs.map((dir) => (
-        <FolderRow
-          key={dir.path}
-          {...dir}
-          activePath={activePath}
-          onOpen={onOpen}
-          gateway={gateway}
-          expansion={expansion}
-        />
+        <FolderRow key={dir.path} {...props} {...dir} />
       ))}
       {result.files.map((file) => {
         const Icon = fileIcon(file)
@@ -140,37 +155,52 @@ function Branch({ gateway, path, activePath, onOpen, expansion }: BranchProps) {
 }
 export function ProjectTree({
   root,
+  indexVersion,
+  filter,
+  onFilter,
   expansion,
   gateway,
   activePath,
   onOpen,
 }: {
   root: string
+  indexVersion: string | null
+  filter: string
+  onFilter: (value: string) => void
   expansion: BranchProps['expansion']
   gateway?: Gateway
   activePath: string | null
   onOpen: (file: Artifact) => void
 }) {
   const { t } = useI18n()
+  const [cache, setCache] = useState<DirectoryCache | null>(null)
+  const directories = entriesForVersion(cache, indexVersion)
+  const onListed = useCallback((path: string, listing: Listing | string) => {
+    const result = typeof listing === 'string' ? listing : projectDirectory(root, path, listing)
+    setCache(previous => ({
+      version: indexVersion,
+      entries: new Map(entriesForVersion(previous, indexVersion)).set(path, result),
+    }))
+  }, [indexVersion, root])
+  const knownFiles = useMemo(() => Array.from(directories?.values() ?? [])
+    .flatMap(directory => typeof directory === 'string' ? [] : directory.files), [directories])
   return (
-    <nav className="project-file-tree" aria-label={t('dock.tree')}>
-      <strong title={root}>
-        <FolderOpen size={14} />
-        {basename(root) || t('dock.tree')}
-      </strong>
-      {!root ? (
-        <small>{t('dock.noProject')}</small>
-      ) : gateway?.state === 'open' ? (
-        <Branch
-          key={root}
-          expansion={expansion}
-          gateway={gateway}
-          path={root}
-          activePath={activePath}
-          onOpen={onOpen}
-        />
+    <nav className="project-tree-pane" aria-label={t('dock.tree')}>
+      {root && gateway?.state === 'open' ? (
+        <ProjectFileFilter version={indexVersion} root={root} knownFiles={knownFiles} gateway={gateway} value={filter} onChange={onFilter}
+          onOpen={file => {
+            const path = projectPath(root, file.relative_path)
+            expansion.preserveOnOpen(path)
+            onOpen({ ...file, path })
+          }}>
+          <strong title={root}><FolderOpen size={14} />{basename(root) || t('dock.tree')}</strong>
+          <Branch directories={directories} onListed={onListed} expansion={expansion} gateway={gateway} path={root} activePath={activePath} onOpen={onOpen} />
+        </ProjectFileFilter>
       ) : (
-        <small>{t('subagent.disconnected')}</small>
+        <div className="project-file-tree">
+          <strong title={root}><FolderOpen size={14} />{basename(root) || t('dock.tree')}</strong>
+          <small>{t(root ? 'subagent.disconnected' : 'dock.noProject')}</small>
+        </div>
       )}
     </nav>
   )

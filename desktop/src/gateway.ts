@@ -557,6 +557,14 @@ export class Gateway {
     return this.request('list_project_files', {path})
   }
 
+  projectFileIndexVersion(): Promise<{ version: string }> {
+    return this.request('project_file_index_version')
+  }
+
+  searchProjectFiles(query: string, after = ''): Promise<{ files: (Artifact & { relative_path: string })[]; next_cursor: string | null }> {
+    return this.request('search_project_files', { query, after })
+  }
+
   makeDir(path: string): Promise<{ ok: boolean; path?: string; error?: string }> {
     return this.request<{ ok: boolean; path?: string; error?: string }>('make_dir', { path })
   }

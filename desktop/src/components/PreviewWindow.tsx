@@ -19,6 +19,7 @@ import { basename, WIN_PATH } from '@/lib/utils.ts'
 import type { Gateway } from '../gateway.ts'
 import { useI18n } from '../i18n.ts'
 import type { Artifact } from '../types.ts'
+import { useProjectFileIndexVersion } from './useProjectFileSearch'
 import { ProjectTree, useDirectoryExpansion } from './ProjectTree'
 import { fileIcon, PreviewContent } from './Artifacts.tsx'
 
@@ -78,6 +79,8 @@ export const PreviewWindow = memo(function PreviewWindow({
     return () => ob.disconnect()
   }, [])
   const treeOpen = narrow ? overlay : wideTree
+  const [filter, setFilter] = useState('')
+  const indexVersion = useProjectFileIndexVersion(visible ? projectGateway : undefined, projectRoot, treeOpen && !!filter.trim())
   const expansion = useDirectoryExpansion(activePath)
   useEffect(() => {
     if (!narrow) setOverlay(false)
@@ -85,15 +88,16 @@ export const PreviewWindow = memo(function PreviewWindow({
   useEffect(() => {
     if (!visible || !narrow || !overlay) return
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault()
         event.stopPropagation()
-        setOverlay(false)
+        if (filter) setFilter('')
+        else setOverlay(false)
       }
     }
     window.addEventListener('keydown', closeOnEscape, true)
     return () => window.removeEventListener('keydown', closeOnEscape, true)
-  }, [narrow, overlay, visible])
+  }, [filter, narrow, overlay, visible])
   const tabsRef = useRef<HTMLDivElement>(null)
   const activeFile = files.find((file) => file.path === activePath)
   useEffect(() => {
@@ -208,7 +212,7 @@ export const PreviewWindow = memo(function PreviewWindow({
           {activeFile && <bdi>{displayPath(activeFile.path, projectRoot)}</bdi>}
         </span>
         <div ref={setToolbar} />
-        {treeOpen && (
+        {treeOpen && !filter.trim() && (
           <button
             title={t('dock.collapseFolders')}
             aria-label={t('dock.collapseFolders')}
@@ -272,6 +276,10 @@ export const PreviewWindow = memo(function PreviewWindow({
             )}
             <div className={narrow ? 'tree-overlay' : 'tree-side'}>
               <ProjectTree
+                key={projectRoot}
+                indexVersion={indexVersion}
+                filter={filter}
+                onFilter={setFilter}
                 expansion={expansion}
                 root={projectRoot}
                 gateway={projectGateway}

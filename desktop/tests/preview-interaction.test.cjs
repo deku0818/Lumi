@@ -23,18 +23,48 @@ async function browserFixture() {
   } })
   const { outputFiles } = await require('esbuild').build({
     stdin: { resolveDir: root, loader: 'tsx', contents: `
-      import {useState} from 'react'; import {createRoot} from 'react-dom/client';
+      import {useReducer,useState} from 'react'; import {createRoot} from 'react-dom/client';
       import {PreviewWindow} from './src/components/PreviewWindow';
       import {ToolDock,useToolDock} from './src/components/ToolDock';
+      import {previewReducer,emptyPreviewState} from './src/lib/previewState';
       import {WorkspaceWindow} from './src/components/WorkspaceWindow';
       import {useResizableWidth} from './src/components/ResizeHandle';
       window.lumi={readText:async()=>'Interactive HTML'};
       const files=['page','portrait','wide','square'].map(name=>({path:'/'+name+(name==='page'?'.html':'.svg'),kind:name==='page'?'file':'image'}));
-      const noop=()=>{};
-      function Fixture(){const [mode,setMode]=useState(null);const [open,setOpen]=useState(true);const width=useResizableWidth('preview-test-width',440,360,920);const dock=useToolDock();
-        Object.assign(window,{__fixture:{mode,choose:setMode,show:setOpen,focus:dock.focus}});
-        return <div style={{height:'100vh',display:'flex',justifyContent:'flex-end'}}><WorkspaceWindow {...width} open={open}><ToolDock dock={dock} activityCount={0}>{{files:<PreviewWindow files={mode?files:[]} activePath={mode?'/'+mode+(mode==='page'?'.html':'.svg'):null} remote={false}
-            projectRoot='' visible={open} onOpen={noop} onSelect={path=>setMode(path.slice(1).split('.')[0])} onCloseTab={noop}/>,term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div>}
+      const searchFiles=['paper.txt','papers/paper2.txt'].map(relative_path=>({name:relative_path.split('/').pop(),path:'/physical-root/'+relative_path,relative_path,kind:'text'}));
+      window.indexRevision='v1';
+      const firstIndex=new Promise(resolve=>window.finishIndex=resolve);
+      window.searchCalls=[];
+      const projectGateway={
+        async projectFileIndexVersion(){
+          await firstIndex;
+          window.seenIndex=window.indexRevision;
+          if(window.indexRevision==='v3')throw Error('Index check interrupted');
+          return {version:window.indexRevision}
+        },
+        state:'open',
+        listProjectFiles:async path=>({path,dirs:path==='/'?[{name:'docs',path:'/docs'},{name:'papers',path:'/papers'}]:[],files:path==='/'&&window.indexRevision==='v1'?[{name:'draft.txt',path:'/draft.txt'}]:[]}),
+        async searchProjectFiles(query,after){
+          window.searchCalls.push(query);
+          if(query==='paper2'){
+            await new Promise(resolve=>window.finishNarrow=resolve);
+            return {files:[{name:'paper2',path:'/paper2',relative_path:'paper2'},searchFiles[1]],next_cursor:null}
+          }
+          if(query==='empty'&&window.indexRevision==='v2')await new Promise(resolve=>window.finishEmpty=resolve);
+          if(query==='draft.')await new Promise(resolve=>window.finishDraft=resolve);
+          if(query==='longlookup'&&window.searchCalls.filter(q=>q===query).length===1)await new Promise(resolve=>window.finishLong=resolve);
+          if(query==='unknown'){await new Promise(resolve=>window.finishUnknown=resolve);return {files:[],next_cursor:null}}
+          if(query==='paper'&&window.indexRevision==='v2')return {files:searchFiles.slice(0,1),next_cursor:null};
+          if(query==='slow'){await new Promise(resolve=>window.finishSlow=resolve);return {files:[],next_cursor:null}}
+          if(query==='page')return after?{files:searchFiles.slice(1),next_cursor:null}:{files:searchFiles.slice(0,1),next_cursor:searchFiles[0].relative_path}
+          return {files:searchFiles.filter(f=>f.relative_path.includes(query)),next_cursor:null}
+        },
+      };
+      function Fixture(){const [preview,dispatch]=useReducer(previewReducer,emptyPreviewState);const [open,setOpen]=useState(true);const width=useResizableWidth('preview-test-width',440,360,920);const dock=useToolDock();
+        const openFile=file=>dispatch({type:'open',owner:'test',file});
+        Object.assign(window,{__fixture:{choose:name=>openFile(files.find(file=>file.path.startsWith('/'+name+'.'))),show:setOpen,focus:dock.focus}});
+        return <div style={{height:'100vh',display:'flex',justifyContent:'flex-end'}}><WorkspaceWindow {...width} open={open}><ToolDock dock={dock} activityCount={0}>{{files:<PreviewWindow files={preview.files} activePath={preview.activePath} remote={false}
+            projectRoot='/' projectGateway={projectGateway} visible={open} onOpen={openFile} onSelect={path=>dispatch({type:'select',path})} onCloseTab={path=>dispatch({type:'close',path})}/>,term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div>}
       createRoot(document.getElementById('root')).render(<Fixture/>);` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' },
     define: { 'process.env.NODE_ENV': '"production"' },
@@ -45,9 +75,22 @@ async function browserFixture() {
   const entry = path.join(directory, 'index.html'), css = await fs.readFile(path.join(directory, 'css/lumi.css'), 'utf8')
   await fs.writeFile(entry, `<meta charset="utf-8"><style>${css}</style><div id="root"></div>`)
   const win = new BrowserWindow({ width: 1000, height: 700, show: false, webPreferences: { contextIsolation: true, sandbox: true } })
-  const run = code => win.webContents.executeJavaScript(code)
+  const run = async code => {
+    try {
+      return await win.webContents.executeJavaScript(code)
+    } catch (error) {
+      throw new Error('Renderer check failed: ' + code, { cause: error })
+    }
+  }
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const wait = async code => { for (let i = 0; i < 100; i++) { if (await run(code)) return; await pause(30) } throw Error('Timed out: ' + code) }
+  const wait = async (code, timeout = 3000) => {
+    const deadline = Date.now() + timeout
+    do {
+      if (await run(code)) return
+      await pause(30)
+    } while (Date.now() < deadline)
+    throw Error('Timed out: ' + code)
+  }
   await win.loadFile(entry)
   await run(outputFiles[0].text)
   await wait('!!document.querySelector(".file-preview-empty") && !!document.querySelector(".tree-side")')
@@ -56,6 +99,80 @@ async function browserFixture() {
     const tree=document.querySelector('.tree-side').getBoundingClientRect()
     return preview.width>tree.width && Math.abs(preview.right-tree.left)<1
   })()`)
+  const filter = 'document.querySelector(".project-file-filter input")'
+  const typeFilter = value => run(`(()=>{
+    const input=${filter};input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+  })()`)
+  const pressFilter = key => run(`${filter}.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},bubbles:true,cancelable:true}))`)
+  await wait('!!document.querySelector(`[title="/docs"]`)')
+  await run('document.querySelector(`[title="/docs"]`).click()')
+  await typeFilter('dra')
+  await wait('document.querySelector(`[role="option"][title="draft.txt"]`)?.disabled===false')
+  await run('window.finishIndex()')
+  await typeFilter('slow')
+  await wait('!!window.finishSlow')
+  await typeFilter('empty')
+  await wait('document.querySelector(".project-file-results").innerText.includes("dock.noMatchingFiles")')
+  await typeFilter('paper')
+  await wait('document.querySelectorAll(`[role="option"] mark`).length===2')
+  await run('window.finishSlow()')
+  await typeFilter('paper ')
+  await pressFilter('ArrowDown')
+  await typeFilter('paper2')
+  await wait('!!window.finishNarrow')
+  await wait('document.querySelector(`[role="option"][aria-selected=true]`)?.title==="papers/paper2.txt"')
+  await run('window.finishNarrow()')
+  await wait('document.querySelectorAll(`[role="option"]`).length===2 && document.querySelector(`[role="option"][aria-selected=true]`)?.title==="papers/paper2.txt"')
+  const paperCalls = await run('window.searchCalls.filter(q=>q==="paper").length')
+  await typeFilter('paper')
+  await wait('document.querySelector(`[role="option"][aria-selected=true]`)?.title==="papers/paper2.txt"')
+  await typeFilter('unknown')
+  await wait('!!window.finishUnknown')
+  await wait('document.querySelectorAll(`[role="option"]:disabled`).length===2')
+  await pressFilter('Enter')
+  if (await run('!!document.querySelector(".preview-tab-selected")')) throw Error('Stale row opened during search')
+  await typeFilter('paper')
+  await run('window.finishUnknown()')
+  await wait('document.querySelector(`[role="option"][aria-selected=true]`)?.title==="papers/paper2.txt"')
+  if (await run('window.searchCalls.filter(q=>q==="paper").length') !== paperCalls) throw Error('Backspace issued another search for the cached snapshot')
+  await pressFilter('Enter')
+  await wait('document.querySelector(`.preview-tabs [aria-selected="true"]`)?.title==="/papers/paper2.txt"')
+  await run("window.indexRevision='v2'")
+  await wait('document.querySelectorAll("[role=option]").length===1 && document.querySelector(`[role="option"][aria-selected=true]`)?.title==="paper.txt"', 7000)
+  await typeFilter('empty')
+  await wait('!!window.finishEmpty')
+  await wait('document.querySelector(`[role="option"]:disabled`)?.title==="paper.txt"')
+  await run('window.finishEmpty()')
+  await wait('document.querySelector(".project-file-results").innerText.includes("dock.noMatchingFiles")')
+  await typeFilter('draft.')
+  await wait('!!window.finishDraft')
+  if (await run('!!document.querySelector(`[role="option"][title="draft.txt"]:enabled`)')) throw Error('Deleted directory entry returned as an actionable match')
+  await run('window.finishDraft()')
+  await typeFilter('longlookup')
+  await wait('!!window.finishLong')
+  await run("window.indexRevision='v3'")
+  await wait("window.seenIndex==='v3'", 7000)
+  await pause(100)
+  if (await run('window.searchCalls.filter(q=>q==="longlookup").length') !== 1) throw Error('Index polling restarted an in-flight search')
+  await run('window.finishLong()')
+  await wait('document.querySelector(".project-file-results").innerText.includes("dock.noMatchingFiles")')
+  await typeFilter('paper')
+  await wait('document.querySelectorAll("[role=option]:enabled").length===2 && document.querySelector("[role=listbox]").ariaBusy==="false"')
+  await pressFilter('Escape')
+  await wait(`${filter}.value==='' && document.querySelector('[title="/docs"]').ariaExpanded==='true' && document.querySelector('[title="/papers"]').ariaExpanded==='false'`)
+  await typeFilter('papers/pap')
+  await wait('document.querySelector(`[role="option"]`)?.querySelectorAll("mark").length===2')
+  await typeFilter('page')
+  await wait('!!document.querySelector(".project-file-results > button")')
+  await run('document.querySelector(".project-file-results > button").click()')
+  await wait('document.querySelectorAll(".project-file-results [role=option]").length===2 && !document.querySelector(".project-file-results > button")')
+  await typeFilter('missing')
+  await wait('document.querySelector(".project-file-results").innerText.includes("dock.noMatchingFiles")')
+  await run('document.querySelector(".project-file-filter button").click()')
+  await wait(`${filter}.value===''`)
+  await run('document.querySelector(".preview-tab-close").click()')
   await run(`document.querySelector('[title="dock.maximize"]').click()`)
   await wait('!!window.__fixture.focus')
   const escape=handled=>run(`(()=>{const e=new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true});if(${handled})e.preventDefault();document.querySelector('.tool-dock').dispatchEvent(e)})()`)
@@ -80,6 +197,13 @@ async function browserFixture() {
   await pause(80)
   await input({ type: 'mouseReleased', x: start.x + 100, y: start.y, button: 'left', clickCount: 1 })
   await pause(250)
+  await run(`document.querySelector('button[title="dock.tree"]').click()`)
+  await wait('!!document.querySelector(".tree-overlay .project-file-filter")')
+  await typeFilter('paper')
+  await pressFilter('Escape')
+  await wait(`!!${filter} && ${filter}.value===''`)
+  await pressFilter('Escape')
+  await wait('!document.querySelector(".tree-overlay")')
   const drag = await run('({width:document.querySelector(".session-tools").clientWidth,resizing:document.body.classList.contains("resizing-col"),pointer:getComputedStyle(document.querySelector("iframe")).pointerEvents})')
   await input({ type: 'mouseMoved', x: 100, y: start.y })
   await pause(80)

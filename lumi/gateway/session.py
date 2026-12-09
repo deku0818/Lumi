@@ -17,7 +17,6 @@ from __future__ import annotations
 import asyncio
 import ntpath
 import os
-import stat
 import time
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -40,6 +39,7 @@ from lumi.gateway import (
     mcp_rpc,
     office_rpc,
     project_config,
+    project_files,
     settings_rpc,
     subagents,
 )
@@ -63,7 +63,6 @@ from lumi.sessions.session_meta import delete_meta, load_all, update_meta
 from lumi.sessions.session_store import list_sessions
 from lumi.sessions.thread_runs import thread_runs
 from lumi.sessions.usage import last_ai_usage
-from lumi.utils.artifact_files import file_metadata
 from lumi.utils.constants import (
     FEISHU_THREAD_PREFIX,
     NOTIFICATION_POLL_INTERVAL,
@@ -510,45 +509,39 @@ async def _list_dir(session: GatewaySession, params: dict) -> dict:
     }
 
 
-def list_project_entries(root: Path, path: str) -> dict:
-    root = root.resolve(strict=True)
-    directory = (root / path).resolve(strict=True)
-    if not directory.is_relative_to(root):
-        raise ValueError("Directory is outside the session workspace")
-    dirs, files = [], []
-    with os.scandir(directory) as entries:
-        for entry in entries:
-            try:
-                if entry.is_symlink() and not Path(entry.path).resolve().is_relative_to(
-                    root
-                ):
-                    continue
-                info = entry.stat()
-            except (
-                FileNotFoundError,
-                NotADirectoryError,
-                PermissionError,
-                RuntimeError,
-            ):
-                continue
-            if stat.S_ISDIR(info.st_mode):
-                dirs.append({"name": entry.name, "path": entry.path})
-            elif stat.S_ISREG(info.st_mode):
-                files.append(file_metadata(entry.path, info.st_size))
-    return {
-        "path": str(directory),
-        "dirs": sorted(dirs, key=lambda d: d["name"].casefold()),
-        "files": sorted(files, key=lambda f: f["name"].casefold()),
-    }
+def _project_root(session: GatewaySession) -> Path:
+    if not session._bridge.workspace_bound:
+        raise ValueError("No workspace bound to this session")
+    return Path(session._bridge.workspace_dir)
 
 
 async def _list_project_files(session: GatewaySession, params: dict) -> dict:
-    if not session._bridge.workspace_bound:
-        raise ValueError("No workspace bound to this session")
     return await asyncio.to_thread(
-        list_project_entries,
-        Path(session._bridge.workspace_dir),
-        params.get("path") or "",
+        project_files.list_entries, _project_root(session), params.get("path") or ""
+    )
+
+
+def _file_index(session: GatewaySession) -> project_files.ProjectFileIndex:
+    session._project_file_index = project_files.index_for(_project_root(session))
+    return session._project_file_index
+
+
+async def _project_file_index_version(session: GatewaySession, params: dict) -> dict:
+    snapshot = await _file_index(session).snapshot(check_changes=True)
+    return {"version": snapshot.version}
+
+
+async def _search_project_files(session: GatewaySession, params: dict) -> dict:
+    index = _file_index(session)
+    query = params.get("query")
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("A file search query is required")
+    after = params.get("after", "")
+    if not isinstance(after, str):
+        raise ValueError("Invalid file search cursor")
+    snapshot = await index.snapshot()
+    return await asyncio.to_thread(
+        snapshot.search, index.workspace, query.strip(), after
     )
 
 
@@ -849,6 +842,8 @@ _RPC_HANDLERS = {
     "set_default_project": _set_default_project,
     "list_dir": _list_dir,
     "list_project_files": _list_project_files,
+    "project_file_index_version": _project_file_index_version,
+    "search_project_files": _search_project_files,
     "make_dir": _make_dir,
     "project_overview": _project_overview,
     "set_project_agent": _set_project_agent,
@@ -902,6 +897,7 @@ class GatewaySession:
         self._channel = channel
         self._hub = hub
         self._run = _RunState()
+        self._project_file_index: project_files.ProjectFileIndex | None = None
         self._rpc_tasks: set[asyncio.Task] = set()
         self._notif_task: asyncio.Task | None = None
         # 断连续接：detached（断开但仍挂着活跃轮）期间的 TTL 兜底回收 task
