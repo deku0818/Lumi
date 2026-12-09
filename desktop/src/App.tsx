@@ -207,10 +207,10 @@ export default function App() {
   // 会话栏和工具栏分别记住宽度。
   const sidebarW = useResizableWidth('lumi-sidebar-width', 256, 200, 420)
   // 悬浮侧栏展开/收起（持久化）
-  const [sidebarOpen, toggleSidebar] = usePersistedFlag('lumi-sidebar-open')
+  const [sidebarOpen, toggleSidebar] = usePersistedFlag('lumi-sidebar-open', true)
   // 统一右栏（执行记录/后台任务模块）开合：chat 与 cronjob 视图共用一份状态与宽度，
   // 收起在哪个视图都保持收起——对用户而言它是同一个部件
-  const [railEnabled, toggleRail] = usePersistedFlag('lumi-rail-open')
+  const [railEnabled, toggleRail] = usePersistedFlag('lumi-rail-open', false)
   const railW = useResizableWidth('lumi-workspace-width', 660, WORKSPACE_SNAP_WIDTH)
   const dock = useToolDock()
   const railOpen = railEnabled && dock.layout.root !== null

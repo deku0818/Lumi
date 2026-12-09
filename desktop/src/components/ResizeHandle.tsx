@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { FLOAT_GAP } from '@/lib/utils'
 
-// 持久化开关（'1'/'0'，默认开）：侧栏/右栏开合用。toggle 身份稳定，配合消费方 memo。
-export function usePersistedFlag(key: string): [boolean, () => void] {
-  const [on, setOn] = useState(() => localStorage.getItem(key) !== '0')
+export function usePersistedFlag(key: string, defaultOpen: boolean): [boolean, () => void] {
+  const [on, setOn] = useState(() => {
+    const saved = localStorage.getItem(key)
+    return saved === null ? defaultOpen : saved === '1'
+  })
   const toggle = useCallback(() => setOn((o) => !o), [])
   useEffect(() => {
     localStorage.setItem(key, on ? '1' : '0')
