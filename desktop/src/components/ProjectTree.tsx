@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react'
 import { useI18n } from '../i18n'
 import type { Gateway } from '../gateway'
 import type { Artifact } from '../types'
-import { basename, errorMessage, WIN_PATH } from '../lib/utils'
+import { basename, errorMessage, filePathKey, WIN_PATH } from '../lib/utils'
 import { ProjectFileFilter } from './ProjectFileFilter'
 import type { ProjectSearchFile } from './useProjectFileSearch'
 import { fileIcon } from './Artifacts'
@@ -25,15 +25,11 @@ type BranchProps = {
   activePath: string | null
   onOpen: (file: Artifact) => void
 }
-function directoryKey(path: string) {
-  return WIN_PATH.test(path) ? path.replaceAll('\\', '/').toLowerCase() : path
-}
-
 export function useDirectoryExpansion(activePath: string | null) {
   const [paths, setPaths] = useState<ReadonlySet<string>>(() => new Set())
   const filteredSelection = useRef<string | null>(null)
   useEffect(() => {
-    const path = directoryKey(activePath ?? '')
+    const path = filePathKey(activePath ?? '')
     const preserve = path === filteredSelection.current
     filteredSelection.current = null
     if (!activePath || preserve) return
@@ -47,12 +43,12 @@ export function useDirectoryExpansion(activePath: string | null) {
   }, [activePath])
   return {
     preserveOnOpen(path: string) {
-      const key = directoryKey(path)
-      if (key !== directoryKey(activePath ?? '')) filteredSelection.current = key
+      const key = filePathKey(path)
+      if (key !== filePathKey(activePath ?? '')) filteredSelection.current = key
     },
-    isOpen: (path: string) => paths.has(directoryKey(path)),
+    isOpen: (path: string) => paths.has(filePathKey(path)),
     toggle(path: string) {
-      const key = directoryKey(path)
+      const key = filePathKey(path)
       setPaths((previous) => {
         const next = new Set(previous)
         if (next.has(key)) next.delete(key)
@@ -140,7 +136,7 @@ function Branch(props: BranchProps) {
         return (
           <button
             className="tree-file"
-            aria-current={activePath === file.path || undefined}
+            aria-current={filePathKey(activePath ?? '') === filePathKey(file.path) || undefined}
             key={file.path}
             title={file.path}
             onClick={() => onOpen(file)}

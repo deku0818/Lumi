@@ -52,3 +52,15 @@ test('remote file errors preserve status and CORS headers', async () => {
   assert.equal(response.status, 403)
   assert.equal(response.headers.get('access-control-allow-origin'), '*')
 })
+
+test('SSH preview limits preserve 413 and recognize only the legacy limit error', async () => {
+  for (const [status, message, expected] of [
+    [413, 'too large', 413], [400, 'File exceeds the 128 MiB preview limit', 413], [400, 'Invalid range', 400],
+  ]) {
+    const handler = createRemoteFileHandler({ request: async (_, operation) => {
+      assert.equal(operation.op, 'file_stat')
+      throw Object.assign(Error(message), { status })
+    } }, () => ({}))
+    assert.equal((await handler(new Request('lumi-remote://file/remote/large.pdf', { method: 'HEAD' }))).status, expected)
+  }
+})

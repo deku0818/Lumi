@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import hljs from 'highlight.js/lib/core'
 import xml from 'highlight.js/lib/languages/xml'
@@ -11,6 +11,7 @@ import json from 'highlight.js/lib/languages/json'
 import { Code2, Copy, Eye, WrapText } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { CopyButton } from './chat/MessageActions'
+import type { SourceLocation } from '../lib/previewState'
 import { NotePreview } from './NotePreview'
 
 const highlighter = hljs.newInstance()
@@ -19,6 +20,7 @@ for (const [name, syntax] of Object.entries({ xml, css, typescript: ts, markdown
 highlighter.registerAliases('htm', { languageName: 'xml' })
 highlighter.registerAliases(['js', 'jsx'], { languageName: 'typescript' })
 
+const centerLine = { block: 'center', inline: 'nearest', container: 'nearest' } as const
 const limit = 500_000
 async function read(url: string, localPath?: string) {
   if (localPath) return window.lumi.readText(localPath)
@@ -62,20 +64,32 @@ function highlightedLines(text: string, language: string) {
   }
   return [...lines, line]
 }
-export function FileSource({ text, extension, wrap }: { text: string; extension: string; wrap: boolean }) {
+export function FileSource({ text, extension, wrap, location }: {
+  text: string
+  extension: string
+  wrap: boolean
+  location?: SourceLocation
+}) {
   const lines = useMemo(
     () => (highlighter.getLanguage(extension) ? highlightedLines(text, extension) : null),
     [text, extension],
   )
+  const target = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    target.current?.scrollIntoView(centerLine)
+  }, [location, text])
   return (
     <div className={'file-source selectable' + (wrap ? ' wrap' : '')}>
       <div>
-        {(lines ?? text.split('\n')).map((line, i) => (
-          <div key={i} className="source-line">
-            <small aria-hidden>{i + 1}</small>
-            {lines ? <code dangerouslySetInnerHTML={{ __html: line || ' ' }} /> : <code>{line || ' '}</code>}
-          </div>
-        ))}
+        {(lines ?? text.split('\n')).map((line, i) => {
+          const selected = i + 1 === location?.line
+          return (
+            <div key={i} className="source-line" aria-current={selected ? 'location' : undefined} ref={selected ? target : undefined}>
+              <small aria-hidden>{i + 1}</small>
+              {lines ? <code dangerouslySetInnerHTML={{ __html: line || ' ' }} /> : <code>{line || ' '}</code>}
+            </div>
+          )
+        })}
       </div>
     </div>
   )
@@ -94,6 +108,8 @@ export function FileViewModes({ preview, onChange }: { preview: boolean; onChang
 }
 
 export function TextDocument({
+  location,
+  errorView,
   url,
   localPath,
   extension,
@@ -102,6 +118,8 @@ export function TextDocument({
   html,
   controls,
 }: {
+  location?: SourceLocation
+  errorView: React.ReactNode
   controls?: HTMLElement | null
   url: string
   localPath?: string
@@ -113,6 +131,9 @@ export function TextDocument({
   const { t } = useI18n()
   const [preview, setPreview] = useState(false),
     [wrap, setWrap] = useState(true)
+  useLayoutEffect(() => {
+    if (location) setPreview(false)
+  }, [location])
   const loaded = useFileText(url, localPath)
   return (
     <div className="text-document">
@@ -142,13 +163,13 @@ export function TextDocument({
         {preview && rich === 'html' ? (
           html
         ) : loaded?.error ? (
-          <p>{t('files.loadFailed')}</p>
+          errorView
         ) : loaded?.text == null ? (
           <p>…</p>
         ) : preview && rich === 'markdown' ? (
           <NotePreview text={loaded.text} />
         ) : (
-          <FileSource text={loaded.text} extension={extension} wrap={wrap} />
+          <FileSource location={location} text={loaded.text} extension={extension} wrap={wrap} />
         )}
       </div>
     </div>

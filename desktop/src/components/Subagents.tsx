@@ -1,6 +1,7 @@
+import type { PreviewFile } from '../lib/previewState'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, ExternalLink, Eye, Square } from 'lucide-react'
-import type { Artifact, SubagentSummary, SubagentViewState } from '../types'
+import type { SubagentSummary, SubagentViewState } from '../types'
 import type { SubagentRound, SubagentTimeline } from '../lib/subagentTimeline'
 import { groupItems, segKey } from '../lib/chatSegments'
 import { errorMessage } from '../lib/utils'
@@ -95,7 +96,7 @@ type DetailProps = {
   online: boolean
   onBack: () => void
   onRetry: () => void
-  onOpenFile: (file: Artifact) => void
+  onOpenFile: (file: PreviewFile) => void
   onStop: (agent: SubagentSummary) => Promise<void>
   position: SubagentViewState
 }
@@ -145,7 +146,7 @@ export function SubagentDetail({ agent, detail, remote, online, onBack, onRetry,
         setJump(!position.pinned)
       }}>
         <ChatContent>
-          {detail.rounds.map(round => <RoundView key={round.id} round={round} onOpenFile={onOpenFile} />)}
+          {detail.rounds.map(round => <RoundView key={round.id} round={round} workspaceDir={agent.cwd} onOpenFile={onOpenFile} />)}
           {!detail.rounds.length && <p className="text-xs text-muted-foreground">{t(detail.loading ? 'subagent.loading' : 'subagent.empty')}</p>}
         </ChatContent>
       </div>
@@ -157,8 +158,8 @@ export function SubagentDetail({ agent, detail, remote, online, onBack, onRetry,
   </section>
 }
 
-const RoundView = memo(function RoundView({ round, onOpenFile }: {
-  round: SubagentRound; onOpenFile: (file: Artifact) => void
+const RoundView = memo(function RoundView({ round, workspaceDir, onOpenFile }: {
+  round: SubagentRound; workspaceDir: string; onOpenFile: (file: PreviewFile) => void
 }) {
   const segments = useMemo(() => groupItems(round.items, round.parents), [round.items, round.parents])
   return <section className="space-y-5">
@@ -167,7 +168,7 @@ const RoundView = memo(function RoundView({ round, onOpenFile }: {
       const item = segment.kind === 'tools' ? segment.tools[0] : segment.kind === 'agent' ? segment.items[0] : segment.item
       const parent = round.parents[String(item.id)]
       return <div key={segKey(segment)} className={parent ? 'ml-2 border-l border-line/50 pl-3' : ''} title={parent}>
-        <ChatSegment segment={segment} onOpenFile={onOpenFile} />
+        <ChatSegment segment={segment} workspaceDir={workspaceDir} onOpenFile={onOpenFile} />
       </div>
     })}
     {round.questions.map((question, index) => <div key={index} className="rounded-lg border border-line/60 bg-canvas/70 px-3 py-3"><QuestionContent question={question} /></div>)}

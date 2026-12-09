@@ -35,7 +35,11 @@ function createRemoteFileHandler(manager, configFor) {
         cancel() { cancelled = true },
       })
       return new Response(stream, { status, headers })
-    } catch (error) { return new Response(null, { status: error.status || 503, headers: { 'Access-Control-Allow-Origin': '*' } }) }
+    } catch (error) {
+      // Older SSH daemons reported the file_stat size limit as a generic 400.
+      const legacyLimit = error.status === 400 && error.message === 'File exceeds the 128 MiB preview limit'
+      return new Response(null, { status: legacyLimit ? 413 : error.status || 503, headers: { 'Access-Control-Allow-Origin': '*' } })
+    }
   }
   return file
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { NotePreview } from './NotePreview'
-import {TextDocument,useFileText} from './FileSource'
+import { TextDocument, useFileText } from './FileSource'
 import {
   File,
   FileText,
@@ -18,9 +18,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Gateway } from '../gateway'
+import type { PreviewFile } from '../lib/previewState'
 import type { Artifact } from '../types'
 import { useI18n } from '../i18n'
-import { fmtSize, WIN_PATH } from '@/lib/utils'
+import { basename, filePathKey, fmtSize, IMAGE_EXT, WIN_PATH } from '@/lib/utils'
 import { ProgressBar } from './SettingsKit'
 import { useEnvInstall } from './useEnvInstall'
 
@@ -35,7 +36,7 @@ export const fileUrl = (p: string) => {
   return 'lumi-file://local' + rooted.split('/').map(encodeURIComponent).join('/')
 }
 
-const ext = (f: Artifact) => (f.name || f.path).toLowerCase().split('.').pop() || ''
+const ext = (f: Artifact) => (f.name || basename(f.path)).toLowerCase().split('.').pop() || ''
 
 // 内容取用通道的唯一决策点：本地走 lumi-file 零拷贝，远程通过 SSH 数据通道取回
 export const contentUrl = (path: string, remote?: boolean, gw?: Gateway) =>
@@ -128,7 +129,7 @@ const OFFICE_EXT = new Set(['docx', 'xlsx', 'pptx'])
 type PreviewKind = 'image' | 'pdf' | 'html' | 'markdown' | 'text' | 'office' | 'none'
 function previewKind(f: Artifact): PreviewKind {
   const e = ext(f)
-  if (f.kind === 'image') return 'image'
+  if (f.kind === 'image' || (!f.kind && IMAGE_EXT.test(f.path))) return 'image'
   if (e === 'pdf') return 'pdf'
   if (e === 'html' || e === 'htm') return 'html'
   if (e === 'md' || e === 'markdown') return 'markdown'
@@ -156,7 +157,7 @@ export function FileCards({
       {available.map(file => {
         const Icon = fileIcon(file)
         return (
-          <button key={file.path} aria-current={activePath === file.path || undefined}
+          <button key={file.path} aria-current={filePathKey(activePath ?? '') === filePathKey(file.path) || undefined}
             title={[file.path, typeText(file), fmtSize(file.size)].filter(Boolean).join(' · ')}
             onClick={() => onOpen(file)}>
             <Icon size={15} /><span>{file.name || file.path}</span><ArrowUpRight size={12} />
@@ -173,60 +174,70 @@ export function FileCards({
 type PreviewContentProps = {
   controls?: HTMLElement | null
   sourceTools?: boolean
-  file: Artifact
+  file: PreviewFile
   gw?: Gateway
   remote?: boolean
 }
 
+type FileInspection = { size?: number } | 'missing' | 'failed' | 'tooLarge'
+
+async function inspectPreviewFile(file: Artifact, remote?: boolean, gw?: Gateway): Promise<FileInspection> {
+  if (!remote) {
+    const info = await window.lumi.pathExists(file.path, { includeSize: true })
+    if (!info) return 'missing'
+    return info === true ? {} : info
+  }
+  if (!gw) return 'failed'
+  const response = await fetch(gw.fileUrl(file.path), { method: 'HEAD' })
+  if (response.status === 404) return 'missing'
+  if (response.status === 413) return 'tooLarge'
+  if (!response.ok) return 'failed'
+  const length = response.headers.get('Content-Length')
+  return length !== null ? { size: Number(length) } : {}
+}
+
 export function PreviewContent({ file, gw, remote, sourceTools, controls }: PreviewContentProps): JSX.Element {
-  // 存在性只在打开预览时探测一次（卡片渲染不探）：null=检查中，true/false=结果。
-  // nonce 递增 = 「重新检查」重新探测（文件可能又回来了）。远程文件用 HEAD 探测
-  // （SSH 文件协议支持），本地走主进程 IPC。
-  const [exists, setExists] = useState<boolean | null>(null)
+  const [inspected, setInspected] = useState<FileInspection>()
   const [nonce, setNonce] = useState(0)
   useEffect(() => {
     let alive = true
-    setExists(null)
-    // 远程按状态码判：只有 404 = 不存在（413 超限等文件仍在，交给 PreviewBody 的
-    // 分支给出正确文案）；无该机连接时不能拿本地盘探测冒充，视为存在、由 body 报错
-    let probe: Promise<boolean>
-    if (!remote) {
-      probe = Promise.resolve(window.lumi.pathExists?.(file.path) ?? true)
-    } else if (gw) {
-      probe = fetch(gw.fileUrl(file.path), { method: 'HEAD' }).then((r) => r.status !== 404)
-    } else {
-      probe = Promise.resolve(true)
-    }
-    probe
-      .then((ok) => alive && setExists(!!ok))
-      // 探测本身失败（网络中断 / 代理拦 HEAD / IPC 异常）说明「探不到」，不等于
-      // 「文件没了」：默认视为存在，让 PreviewBody 去报加载错误，别谎报「已删除」
-      .catch(() => alive && setExists(true))
-    return () => {
-      alive = false
-    }
-  }, [file.path, nonce, remote, gw])
+    if (!file.location) setInspected(undefined)
+    inspectPreviewFile(file, remote, gw)
+      .then(
+        result => { if (alive) setInspected(result) },
+        () => { if (alive) setInspected('failed') },
+      )
+    return () => { alive = false }
+  }, [file, nonce, remote, gw])
 
-  return (
-    <div className="h-full overflow-auto">
-      {exists === true && <PreviewBody file={file} gw={gw} remote={remote} sourceTools={sourceTools} controls={controls} />}
-      {exists === false && (
-        <MissingState file={file} onRecheck={() => setNonce((n) => n + 1)} />
-      )}
-    </div>
-  )
+  const checked = typeof inspected === 'object' ? { ...file, ...inspected } : undefined
+  const size = checked?.size ?? file.size
+  const knownOversize = size !== undefined && size > MAX_PREVIEW_BYTES
+  const { t } = useI18n()
+  const errorView = <FileProblem file={file} missing={inspected === 'missing'} onRecheck={() => setNonce(n => n + 1)} />
+  let content
+  if (inspected === 'tooLarge' || (checked && knownOversize)) {
+    const message = knownOversize
+      ? t('files.tooLarge', { size: fmtSize(size) })
+      : t('files.tooLargeUnknownSize')
+    content = <NoPreview file={file} remote={remote} message={message} />
+  } else if (inspected === 'missing' || inspected === 'failed') {
+    content = errorView
+  } else if (checked) {
+    content = <PreviewBody key={nonce} file={checked} gw={gw} remote={remote}
+      sourceTools={sourceTools} controls={controls} errorView={errorView} />
+  }
+  return <div className="h-full overflow-auto">{content}</div>
 }
 
-// 文件已不在原位置（移动/改名/删除）：克制提示 + 最后已知路径 + 重新检查
-function MissingState({ file, onRecheck }: { file: Artifact; onRecheck: () => void }) {
+function FileProblem({ file, missing, onRecheck }: { file: Artifact; missing: boolean; onRecheck: () => void }) {
   const { t } = useI18n()
   return (
     <div className="h-full grid place-content-center justify-items-center text-center gap-1.5 px-7">
       <span className="grid place-items-center w-14 h-14 rounded-2xl bg-ink/[0.06] text-muted-foreground mb-2">
         <FileX2 size={27} />
       </span>
-      <div className="text-[14.5px] font-semibold text-ink">{t('files.missingTitle')}</div>
-      <div className="text-[12.5px] text-muted-foreground leading-relaxed">{t('files.missingDesc')}</div>
+      <div className="text-[14.5px] font-semibold text-ink">{t(missing ? 'files.missingTitle' : 'files.loadFailed')}</div>
       <div className="mt-2 max-w-full truncate font-mono text-[11.5px] text-muted-foreground bg-panel border border-line rounded-lg px-2.5 py-1.5">
         {file.path}
       </div>
@@ -241,16 +252,13 @@ function MissingState({ file, onRecheck }: { file: Artifact; onRecheck: () => vo
   )
 }
 
-export function PreviewBody({ file, gw, remote, sourceTools, controls }: PreviewContentProps): JSX.Element {
+function PreviewBody({ file, gw, remote, sourceTools, controls, errorView }: PreviewContentProps & { errorView: JSX.Element }): JSX.Element {
   const { t } = useI18n()
   const kind = previewKind(file)
   // 远程但无该机连接：宁可报加载失败，也不落回 lumi-file 读本地盘——同路径文件
   // 存在于两台机器时会静默显示错误机器的内容（同 projectHomeApi 不回退的理由）
-  if (remote && !gw) return <NoPreview file={file} remote message={t('files.loadFailed')} />
+  if (remote && !gw) return errorView
   const url = contentUrl(file.path, remote, gw)
-  // 文件过大：不内嵌（避免整块读进内存），提示 + 用系统应用打开
-  if (file.size != null && file.size > MAX_PREVIEW_BYTES)
-    return <NoPreview file={file} remote={remote} message={t('files.tooLarge', { size: fmtSize(file.size) })} />
   if (kind === 'office') return <OfficePreview file={file} gw={gw} remote={remote} />
   if (kind === 'image')
     return (
@@ -265,6 +273,8 @@ export function PreviewBody({ file, gw, remote, sourceTools, controls }: Preview
   if (sourceTools && (kind === 'text' || kind === 'markdown' || kind === 'html')) {
     return (
       <TextDocument
+        location={file.location}
+        errorView={errorView}
         controls={controls}
         url={url}
         localPath={remote ? undefined : file.path}
@@ -278,7 +288,7 @@ export function PreviewBody({ file, gw, remote, sourceTools, controls }: Preview
   if (kind === 'html')
     return <FramePreview url={url} title={file.name || file.path} remote={remote} />
   if (kind === 'markdown' || kind === 'text')
-    return <TextPreview url={url} localPath={remote ? undefined : file.path} markdown={kind === 'markdown'} />
+    return <TextPreview errorView={errorView} url={url} localPath={remote ? undefined : file.path} markdown={kind === 'markdown'} />
   // none：无法内嵌（视频/音频/旧版 Office/未知类型）→ 兜底用系统应用打开
   return <NoPreview file={file} remote={remote} message={t('files.noPreview')} />
 }
@@ -436,11 +446,10 @@ function NoPreview({
   )
 }
 
-function TextPreview({ url, localPath, markdown }: { url: string; localPath?: string; markdown: boolean }) {
-  const { t } = useI18n()
+function TextPreview({ url, localPath, markdown, errorView }: { url: string; localPath?: string; markdown: boolean; errorView: JSX.Element }) {
   const result = useFileText(url, localPath)
   const text = result?.text
-  if (result?.error) return <div className="p-6 text-sm text-error/80">{t('files.loadFailed')}</div>
+  if (result?.error) return errorView
   if (text == null) return <div className="p-6 text-sm text-muted-foreground">…</div>
   if (markdown) return <NotePreview text={text} />
   return (

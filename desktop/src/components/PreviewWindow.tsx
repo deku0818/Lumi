@@ -18,6 +18,7 @@ import {
 import { basename, WIN_PATH } from '@/lib/utils.ts'
 import type { Gateway } from '../gateway.ts'
 import { useI18n } from '../i18n.ts'
+import type { PreviewFile } from '../lib/previewState'
 import type { Artifact } from '../types.ts'
 import { useProjectFileIndexVersion } from './useProjectFileSearch'
 import { ProjectTree, useDirectoryExpansion } from './ProjectTree'
@@ -28,7 +29,7 @@ type PreviewWindowProps = {
   projectGateway?: Gateway
   visible: boolean
   onOpen: (file: Artifact) => void
-  files: Artifact[]
+  files: PreviewFile[]
   activePath: string | null
   gw?: Gateway
   remote: boolean

@@ -30,8 +30,18 @@ async function electronFixture() {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } })
   const requests = []
   const served = []
+  const failedRequests = []
+  const oversizeRequests = []
   protocol.handle('lumi-remote', request => {
     served.push(request.url)
+    if (request.url.endsWith('/large.pdf')) {
+      oversizeRequests.push(request.method)
+      return new Response(null, { status: 413, headers: { 'Access-Control-Allow-Origin': '*' } })
+    }
+    if (request.url.endsWith('/denied.png') || request.url.endsWith('/offline.png')) {
+      failedRequests.push(request.method)
+      return new Response(null, { status: request.url.endsWith('/denied.png') ? 403 : 503, headers: { 'Access-Control-Allow-Origin': '*' } })
+    }
     if (request.url.endsWith('.pdf')) return new Response(pdfBytes(), { headers: { 'Content-Type': 'application/pdf', 'Access-Control-Allow-Origin': '*' } })
     return new Response('<script>fetch("lumi-remote://file/fixture/secret.txt").catch(()=>{})</script>', {
       headers: { 'Content-Type': 'text/html', 'Access-Control-Allow-Origin': '*' },
@@ -45,16 +55,21 @@ async function electronFixture() {
   registerRemoteFilePolicy(session.defaultSession, BrowserWindow)
   const { outputFiles } = await require('esbuild').build({
     stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
-      import {PreviewBody} from './src/components/Artifacts';
+      import {PreviewContent} from './src/components/Artifacts';
       const gw={fileUrl:path=>'lumi-remote://file/fixture'+path};
       createRoot(document.getElementById('root')).render(<>
-        <PreviewBody remote gw={gw} file={{path:'/test.pdf',name:'PDF',kind:'pdf'}} />
-        <PreviewBody remote gw={gw} file={{path:'/test.html',name:'HTML',kind:'html'}} />
+        <PreviewContent remote gw={gw} file={{path:'/test.pdf',name:'PDF',kind:'pdf'}} />
+        <PreviewContent remote gw={gw} file={{path:'/test.html',name:'HTML',kind:'html'}} />
+        {[{path:'/large.pdf',size:129*1024*1024,kind:'pdf'},{path:'/large.pdf'}].map((file,i)=>
+          <div key={i} className="oversize-file"><PreviewContent remote gw={gw} file={file}/></div>)}
+        {['denied.png','offline.png'].map(name=><div key={name} className="failed-file">
+          <PreviewContent remote gw={gw} file={{path:'/'+name,kind:'image'}}/>
+        </div>)}
       </>);`, resolveDir: path.join(__dirname, '..'), loader: 'tsx' },
     bundle: true, write: false, format: 'iife', loader: { '.css': 'empty' },
     define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [{ name: 'preview-test', setup(build) {
-      build.onLoad({ filter: /i18n\.ts$/ }, () => ({ contents: 'export const useI18n=()=>({t:key=>key})', loader: 'ts' }))
+      build.onLoad({ filter: /i18n\.ts$/ }, () => ({ contents: 'export const useI18n=()=>({t:(key,args)=>args?.size ? key+" "+args.size : key})', loader: 'ts' }))
     } }],
   })
   const entry = path.join(process.argv[2], 'index.html')
@@ -72,7 +87,9 @@ async function electronFixture() {
     if (frames.length === 2 && pdfViewer && requests.some(request => request.url.endsWith('secret.txt'))) break
     await new Promise(resolve => setTimeout(resolve, 50))
   }
-  console.log(RESULT_PREFIX + JSON.stringify({ frames, pdfViewer, requests, served }))
+  const failedViews = await win.webContents.executeJavaScript("Array.from(document.querySelectorAll('.failed-file'), el => el.textContent)")
+  const oversizeViews = await win.webContents.executeJavaScript("Array.from(document.querySelectorAll('.oversize-file'), el => el.textContent)")
+  console.log(RESULT_PREFIX + JSON.stringify({ oversizeViews, oversizeRequests, frames, pdfViewer, requests, served, failedRequests, failedViews }))
   win.destroy()
   app.quit()
 }
@@ -93,6 +110,14 @@ if (process.versions.electron) {
       const pdf = result.frames.find(frame => frame.title === 'PDF')
       const html = result.frames.find(frame => frame.title === 'HTML')
       assert.ok(pdf?.src.startsWith('blob:'))
+      assert.deepEqual(result.oversizeRequests, ['HEAD', 'HEAD'])
+      assert.match(result.oversizeViews[0], /files\.tooLarge 129\.0 MB/)
+      assert.match(result.oversizeViews[1], /files\.tooLargeUnknownSize/)
+      assert.deepEqual(result.failedRequests, ['HEAD', 'HEAD'])
+      for (const view of result.failedViews) {
+        assert.match(view, /files.loadFailed/)
+        assert.match(view, /files.recheck/)
+      }
       assert.equal(result.pdfViewer, true, 'Chromium must create its PDF viewer')
       assert.equal(pdf.sandbox, null)
       assert.equal(html.sandbox, 'allow-scripts')

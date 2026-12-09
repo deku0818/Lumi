@@ -21,6 +21,11 @@ export const argText = (v: unknown) => (typeof v === 'string' ? v : JSON.stringi
 // 同一批路径上，两份拷贝日后一旦分头细化（`\\?\C:\`、盘符相对路径 `C:foo`），会表现为
 // 文件名对而链接坏
 export const WIN_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
+export function filePathKey(path: string) {
+  return WIN_PATH.test(path) ? path.replaceAll('\\', '/').toLowerCase() : path
+}
+
+export const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
 export const basename = (p: string) =>
   (WIN_PATH.test(p) ? p.split(/[\\/]/) : p.split('/')).filter(Boolean).pop() || p
 

@@ -466,6 +466,13 @@
   color: var(--color-muted);
   user-select: none;
 }
+.source-line[aria-current="location"] code {
+  background: var(--color-surface);
+}
+.source-line[aria-current="location"] small {
+  color: var(--color-info);
+  font-weight: 600;
+}
 .source-line code {
   font: inherit;
   white-space: pre;

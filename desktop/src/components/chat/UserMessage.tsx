@@ -1,12 +1,11 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { ExternalLink, FileText, ImageOff, TextAlignStart } from 'lucide-react'
 import { useI18n } from '../../i18n'
-import { msgTime } from '@/lib/utils'
+import { IMAGE_EXT, msgTime } from '@/lib/utils'
 import type { Artifact, AttachedFile, Item } from '../../types'
 import { USER_BUBBLE } from './MessageActions'
 import { ImageMessagePreview, TextMessagePreview, type MessageImage } from './MessagePreview'
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
 const INLINE_LINES = 4
 const PHOTO_SLOTS = 3
 

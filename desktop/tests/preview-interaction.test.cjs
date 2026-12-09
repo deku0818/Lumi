@@ -26,10 +26,15 @@ async function browserFixture() {
       import {useReducer,useState} from 'react'; import {createRoot} from 'react-dom/client';
       import {PreviewWindow} from './src/components/PreviewWindow';
       import {ToolDock,useToolDock} from './src/components/ToolDock';
+      import {ChatSegment} from './src/components/chat/ChatContent';
       import {previewReducer,emptyPreviewState} from './src/lib/previewState';
       import {WorkspaceWindow} from './src/components/WorkspaceWindow';
       import {useResizableWidth} from './src/components/ResizeHandle';
-      window.lumi={readText:async()=>'Interactive HTML'};
+      window.pageState='missing';
+      window.lumi={
+        pathExists:async path=>path!=='/page.html'||window.pageState!=='missing',
+        readText:async()=>{if(window.pageState==='unreadable')throw Error('EACCES');return Array.from({length:320},(_,i)=>'Interactive HTML '+(i+1)).join('\\n')},
+      };
       const files=['page','portrait','wide','square'].map(name=>({path:'/'+name+(name==='page'?'.html':'.svg'),kind:name==='page'?'file':'image'}));
       const searchFiles=['paper.txt','papers/paper2.txt'].map(relative_path=>({name:relative_path.split('/').pop(),path:'/physical-root/'+relative_path,relative_path,kind:'text'}));
       window.indexRevision='v1';
@@ -60,11 +65,19 @@ async function browserFixture() {
           return {files:searchFiles.filter(f=>f.relative_path.includes(query)),next_cursor:null}
         },
       };
-      function Fixture(){const [preview,dispatch]=useReducer(previewReducer,emptyPreviewState);const [open,setOpen]=useState(true);const width=useResizableWidth('preview-test-width',440,360,920);const dock=useToolDock();
-        const openFile=file=>dispatch({type:'open',owner:'test',file});
+      const segment={kind:'item',item:{id:1,kind:'assistant',text:'[定位](/page.html:187) [后续](page.html:196) [审查](/contracts/active_amendments.py:215) [构建](Makefile:12) [容器](Dockerfile:15)',streaming:false}};
+      function Fixture(){
+        const [preview,dispatch]=useReducer(previewReducer,emptyPreviewState);
+        const [open,setOpen]=useState(true);
+        const width=useResizableWidth('preview-test-width',440,360,920),dock=useToolDock();
+        const openFile=file=>{dispatch({type:'open',owner:'test',file});setOpen(true)};
         Object.assign(window,{__fixture:{choose:name=>openFile(files.find(file=>file.path.startsWith('/'+name+'.'))),show:setOpen,focus:dock.focus}});
-        return <div style={{height:'100vh',display:'flex',justifyContent:'flex-end'}}><WorkspaceWindow {...width} open={open}><ToolDock dock={dock} activityCount={0}>{{files:<PreviewWindow files={preview.files} activePath={preview.activePath} remote={false}
-            projectRoot='/' projectGateway={projectGateway} visible={open} onOpen={openFile} onSelect={path=>dispatch({type:'select',path})} onCloseTab={path=>dispatch({type:'close',path})}/>,term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div>}
+        return <div style={{height:'100vh',display:'flex',justifyContent:'flex-end'}}>
+          <main style={{flex:1,minWidth:0}}><ChatSegment segment={segment} workspaceDir='/' onOpenFile={openFile}/></main>
+          <WorkspaceWindow {...width} open={open}><ToolDock dock={dock} open={open} activityCount={0}>{{files:
+            <PreviewWindow files={preview.files} activePath={preview.activePath} remote={false} projectRoot='/' projectGateway={projectGateway} visible={open}
+              onOpen={openFile} onSelect={path=>dispatch({type:'select',path})} onCloseTab={path=>dispatch({type:'close',path})}/>,
+            term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div>}
       createRoot(document.getElementById('root')).render(<Fixture/>);` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' },
     define: { 'process.env.NODE_ENV': '"production"' },
@@ -180,7 +193,29 @@ async function browserFixture() {
   if (!await run('!!window.__fixture.focus')) throw Error('A consumed Escape closed the dock')
   await escape(false); await wait('!window.__fixture.focus')
   await run("window.__fixture.choose('page')")
+  const documentView = "document.querySelector('.preview-document[aria-hidden=false]')"
+  await wait(documentView + "?.innerText.includes('files.missingTitle')")
+  await run("window.pageState='unreadable';" + documentView + ".querySelector('button').click()")
+  await wait(documentView + "?.innerText.includes('files.loadFailed')")
+  await run("window.pageState='ready';" + documentView + ".querySelector('button').click()")
+  await wait(documentView + "?.innerText.includes('Interactive HTML')")
   await wait(`!!document.querySelector('[title="dock.render"]')`)
+  await run(`document.querySelector('[title="dock.render"]').click()`)
+  await wait('!!document.querySelector("iframe")')
+  const jump = async line => {
+    await run(`Array.from(document.querySelectorAll('.md a')).find(a=>a.getAttribute('href').endsWith(':${line}')).click()`)
+    await wait(`(()=>{
+      const row=document.querySelector('.preview-document[aria-hidden=false] .source-line[aria-current="location"]')
+      if (row?.querySelector('small').textContent!=='${line}') return false
+      const view=row.closest('.text-document-body').getBoundingClientRect(), bounds=row.getBoundingClientRect()
+      return Math.abs((bounds.top+bounds.bottom-view.top-view.bottom)/2)<3
+    })()`)
+  }
+  await jump(187)
+  await jump(196)
+  await run("document.querySelector('.text-document-body').scrollTop=0")
+  await jump(196)
+  if (await run("document.querySelectorAll('.preview-tabs [role=tab]').length") !== 1) throw Error('Line links opened duplicate tabs')
   await run(`document.querySelector('[title="dock.render"]').click()`)
   await wait('!!document.querySelector("iframe")')
   await pause(250)
@@ -209,6 +244,17 @@ async function browserFixture() {
   await pause(80)
   drag.afterMove = await run('document.querySelector(".session-tools").clientWidth')
   win.webContents.debugger.detach()
+  await run('window.__fixture.show(false)')
+  await wait("document.querySelector('.session-tools').hidden")
+  await run("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))")
+  await jump(215)
+  await wait("document.querySelector('.preview-tabs [aria-selected=true]')?.title==='/contracts/active_amendments.py'")
+  await jump(187)
+  if (await run("document.querySelectorAll('.preview-tabs [role=tab]').length") !== 2) throw Error('Returning to a line link duplicated a tab')
+  await jump(12)
+  await wait("document.querySelector('.preview-tabs [aria-selected=true]')?.title==='/Makefile'")
+  await jump(15)
+  await wait("document.querySelector('.preview-tabs [aria-selected=true]')?.title==='/Dockerfile'")
   const images = []
   for (const [name, [naturalWidth]] of Object.entries(dimensions)) {
     await run(`window.__fixture.choose(${JSON.stringify(name)})`)

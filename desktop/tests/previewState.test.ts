@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { emptyPreviewState, previewReducer, type PreviewState } from '../src/lib/previewState.ts'
-import type { Artifact } from '../src/types.ts'
+import { emptyPreviewState, previewReducer, type PreviewFile, type PreviewState } from '../src/lib/previewState.ts'
 
 const owner = 'local\0thread-A'
 const caster = { path: '/project/caster.html', name: 'caster.html' }
 const drive = { path: '/project/drive.html', name: 'drive.html' }
 const frame = { path: '/project/frame.html', name: 'frame.html' }
-function open(state: PreviewState, file: Artifact, session = owner): PreviewState {
+function open(state: PreviewState, file: PreviewFile, session = owner): PreviewState {
   return previewReducer(state, { type: 'open', owner: session, file })
 }
 
@@ -17,6 +16,24 @@ test('reopening a file focuses its existing tab and refreshes metadata', () => {
   assert.deepEqual(state.files.map(file => file.path), [caster.path, drive.path])
   assert.equal(state.files[0].name, 'Updated caster')
   assert.equal(state.activePath, caster.path)
+})
+
+test('line links keep the file metadata and the original Windows tab path', () => {
+  const file = { path: 'C:\\repo\\App.vue', name: 'App.vue', kind: 'text', size: 970 }
+  const first = open(emptyPreviewState, file)
+  const link = { path: 'c:/repo/app.vue', location: { line: 32 } }
+  const next = open(first, link)
+  assert.equal(next.activePath, file.path)
+  assert.deepEqual(next.files, [{ ...file, location: link.location }])
+  assert.deepEqual(first.files, [file])
+  const refreshed = open(next, { ...file, size: 1234 })
+  assert.equal(refreshed.files[0].size, 1234)
+  assert.equal(refreshed.files[0].location, undefined)
+})
+
+test('POSIX filenames that differ in case keep separate tabs', () => {
+  const state = open(open(emptyPreviewState, { path: '/repo/App.vue' }), { path: '/repo/app.vue' })
+  assert.deepEqual(state.files.map(file => file.path), ['/repo/App.vue', '/repo/app.vue'])
 })
 
 test('closing an inactive tab preserves the selected file', () => {

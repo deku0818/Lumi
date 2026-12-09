@@ -20,6 +20,10 @@ from pathlib import Path
 from lumi.remote.protocol import CHUNK_BYTES, PROTOCOL, FrameWriter, read_frame
 
 
+class PreviewFileTooLarge(ValueError):
+    pass
+
+
 class InstanceLock:
     def __init__(self, root: Path) -> None:
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -150,7 +154,7 @@ class Client:
             if not stat.S_ISREG(info.st_mode):
                 raise FileNotFoundError(str(path))
             if info.st_size > 128 * 1024 * 1024:
-                raise ValueError("File exceeds the 128 MiB preview limit")
+                raise PreviewFileTooLarge("File exceeds the 128 MiB preview limit")
             if op == "file_stat":
                 return {
                     "size": info.st_size,
@@ -238,6 +242,8 @@ class Client:
         except Exception as error:
             if isinstance(error, (FileNotFoundError, NotADirectoryError)):
                 status = 404
+            elif isinstance(error, PreviewFileTooLarge):
+                status = 413
             elif isinstance(error, PermissionError):
                 status = 403
             else:

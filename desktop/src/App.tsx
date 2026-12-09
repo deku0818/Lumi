@@ -42,7 +42,6 @@ import { watchSshStatuses } from './lib/sshStatus'
 import type {
   ActiveModel,
   ApprovalDecision,
-  Artifact,
   AttachedFile,
   BgTask,
   BgTaskOutput,
@@ -74,7 +73,7 @@ import { MachineIcon, MachinesProvider } from './components/MachineTabs'
 import { contentUrl } from './components/Artifacts'
 import { BgTasksSection } from './components/BgTasksDrawer'
 import { PreviewWindow } from './components/PreviewWindow.tsx'
-import { emptyPreviewState, previewReducer } from './lib/previewState.ts'
+import { emptyPreviewState, previewReducer, type PreviewFile } from './lib/previewState.ts'
 import { CronPage } from './components/CronPage'
 import { RunsSection } from './components/CronRuns'
 import { WorkspaceWindow } from './components/WorkspaceWindow'
@@ -183,6 +182,7 @@ export default function App() {
     () => sessions.find((s) => beOf(s) === activeBackend && s.thread_id === keyThread(active)),
     [sessions, activeBackend, active],
   )
+  const sessionWorkspace = activeSession?.workspace_dir || workspaceDir
   const activeChannel = activeSession?.channel || ''
   // 打开设置时的初始 tab：旁观横幅「渠道设置」直达 channels，常规入口走默认
   const [settingsTab, setSettingsTab] = useState<'channels' | undefined>()
@@ -300,7 +300,7 @@ export default function App() {
       remoteBackend && !activeGw ? undefined : contentUrl(path, remoteBackend, activeGw),
     [remoteBackend, activeGw],
   )
-  const openPreview = useCallback(function openPreview(file: Artifact): void {
+  const openPreview = useCallback(function openPreview(file: PreviewFile): void {
     dispatchPreview({ type: 'open', owner: activeRef.current, file })
     revealTool('files')
   }, [revealTool, activeRef])
@@ -2075,7 +2075,7 @@ export default function App() {
                       const key = seg.kind === 'item' && seg.item.kind === 'user' && seg.item.arrival
                         ? `arrival:${seg.item.arrival.id}` : segKey(seg)
                       const node = <ChatSegment
-                        key={key} segment={seg}
+                        key={key} segment={seg} workspaceDir={sessionWorkspace}
                         onOpenAgent={openSubagent} onOpenActivity={railBg?openActivity:undefined} onOpenFile={openPreview} activePath={hasPreview ? preview.activePath ?? undefined : undefined}
                         fileSrc={thumbSrc}
                       />
@@ -2333,7 +2333,7 @@ export default function App() {
       </main>
       {showRail && (
         <WorkspaceWindow {...railW} open={railOpen} fullscreen={dockFullscreen}>
-          <ToolDock dock={dock} activityCount={railCount}>
+          <ToolDock dock={dock} open={railOpen} activityCount={railCount}>
             {{
               files: (
                 <PreviewWindow
@@ -2342,7 +2342,7 @@ export default function App() {
                   activePath={hasPreview ? preview.activePath : null}
                   remote={remoteBackend}
                   gw={activeGw}
-                  projectRoot={railSessionVisible ? activeSession?.workspace_dir || workspaceDir : ''}
+                  projectRoot={railSessionVisible ? sessionWorkspace : ''}
                   projectGateway={railSessionVisible && conn === 'open' ? connsRef.current[active] : undefined}
                   visible={railOpen && dock.visible('files')}
                   onOpen={openPreview}

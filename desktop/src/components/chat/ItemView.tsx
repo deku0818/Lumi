@@ -1,6 +1,7 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import type { PreviewFile } from '../../lib/previewState'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { Artifact, Item } from '../../types'
+import type { Item } from '../../types'
 import { argStr, toolStatusKey } from '../../toolMeta'
 import { asRecord, fmtDuration } from '@/lib/utils'
 import { Markdown } from '../Markdown'
@@ -134,12 +135,15 @@ export function StatusIndicator({
 export const ItemView = memo(function ItemView({
   item,
   fileSrc,
+  workspaceDir = '',
   onOpenFile,
 }: {
   item: Exclude<Item, { kind: 'tool' }>
+  workspaceDir?: string
   fileSrc?: (path: string) => string | undefined
-  onOpenFile?: (file: Artifact) => void
+  onOpenFile?: (file: PreviewFile) => void
 }) {
+  const openFileLink = useCallback((path: string, line?: number) => onOpenFile?.({ path, location: line ? { line } : undefined }), [onOpenFile])
   const arrival = item.kind === 'user' || item.kind === 'assistant' ? item.arrival : undefined
   const [arriving] = useState(() => !!arrival && !seenArrivals.has(arrival))
   useEffect(() => { if (arrival) seenArrivals.add(arrival) }, [arrival])
@@ -149,7 +153,12 @@ export const ItemView = memo(function ItemView({
   if (item.kind === 'assistant') {
     return (
       <div className="md md-serif">
-        <Markdown streaming={item.streaming} animateInitial={arriving && item.streaming}>{item.text}</Markdown>
+        <Markdown
+          workspaceDir={workspaceDir}
+          onFileLink={onOpenFile ? openFileLink : undefined}
+          streaming={item.streaming}
+          animateInitial={arriving && item.streaming}
+        >{item.text}</Markdown>
       </div>
     )
   }

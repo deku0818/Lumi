@@ -296,6 +296,7 @@ Agent 产出文件后调 `artifacts` 工具把它们作为「制品」呈现给�
 - **权限规则**：`artifacts` 默认 allow；用户配置的 deny / ask 仍参与权限评估。
 - **聊天文件按钮**（`FileCards`）：`groupItems` 从 `artifacts` 的结构化结果生成文件段。统一显示类型图标、文件名与打开箭头，悬停可看路径和大小。点击后读取对应机器上的文件。
 - **文件模块**（`PreviewWindow`）：同路径复用文件标签，关闭当前标签选相邻文件，最后一个文件标签关闭后回到空预览，目录树仍可选择文件。源码支持行号、高亮、换行和复制已加载内容，HTML 与 Markdown 可以切换到渲染预览。文件菜单保留复制路径及本地系统打开、访达定位。切会话清空文件标签。
+- 聊天回复中的 Markdown 文件链接在当前会话或子代理的工作目录解析。路径末尾的正整数行号（如 `Makefile:12`）会在同一文件标签中定位源码。SSH 文件超过 128 MiB 时，元数据探测返回超限状态，预览面板显示提示并跳过正文请求。
 - **目录树**：通过活动会话 Gateway 的 `list_project_files` 按需读取一层目录和制品元数据，根目录取该连接实际绑定的项目。打开文件面板时，`project_file_index_version` 在后端预热按项目共享的路径索引。输入时桌面端先筛上次结果与已读目录，退格复用近期查询和选中项，再用 `search_project_files` 补齐排序（每页 100 项）。筛选时每 5 秒检查目录变更，索引版本变化后更新当前结果。文件模块宽度低于 420px 时目录切换为浮层，宽屏下在正文右侧并排显示。
 - **Markdown 笔记**（`NotePreview`）：顶部 YAML 映射解析为可折叠的只读属性区，数组值以标签样式展示；没有属性时直接显示正文，解析失败保留原文。属性文本与正文支持 `[[目标]]`、`[[目标|别名]]`，点击仅提示目标笔记，尚不定位或跳转文件。代码与嵌入语法保持原文；聊天正文沿用原有 Markdown 规则。YAML 由 `js-yaml` 的 Core schema 解析，正文双链通过 `remark-wiki-link` 接入统一 Markdown 渲染器，属性与正文复用链接点击处理。
 - **预览分型**：本地图片 / PDF / HTML 经 `lumi-file:` 协议，文本经 `lumi:read-text` 读取前 500 KiB。远端图片走 `lumi-remote:`，文本使用 Range 读取前 500 KiB；PDF 与 HTML 由主 frame 取回后生成 blob iframe。超过 50 MiB 的 UI 预览进入文件较大提示。HTML 使用 `sandbox="allow-scripts"`，不带 `allow-same-origin`；本地文件跨域读取被阻止，远端协议在 webRequest 层拒绝子 frame 请求。

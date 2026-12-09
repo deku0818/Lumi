@@ -154,6 +154,19 @@ async def test_file_errors_return_status_without_closing_other_channels(tmp_path
     assert (await read_frame(reader))["result"]["transport"] == "ssh-stdio"
 
 
+@pytest.mark.parametrize("op", ["file_stat", "file_read"])
+async def test_oversized_file_returns_413(tmp_path, op):
+    path = tmp_path / "large.pdf"
+    with path.open("wb") as file:
+        file.truncate(129 * 1024 * 1024)
+    writer = MemoryWriter()
+    client = Client(tmp_path, None, writer)
+    await client.dispatch({"id": 1, "op": op, "path": str(path)})
+    reader = asyncio.StreamReader()
+    reader.feed_data(writer.data)
+    assert (await read_frame(reader))["error"]["status"] == 413
+
+
 async def test_cancel_open_replies_to_both_requests_and_keeps_other_channels(
     tmp_path, monkeypatch
 ):

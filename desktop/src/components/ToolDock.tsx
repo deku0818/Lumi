@@ -100,10 +100,12 @@ type Hint = { target: string; zone: Zone; before?: Tool; rect: Rect }
 export function ToolDock({
   dock,
   activityCount,
+  open,
   children,
 }: {
   dock: Dock
   activityCount: number
+  open: boolean
   children: Record<Tool, ReactNode>
 }) {
   const { t } = useI18n()
@@ -121,12 +123,13 @@ export function ToolDock({
   const visible = full ? [{ group: full.group, rect: box }] : leaves
   useLayoutEffect(() => {
     const el = board.current!
+    if (!open) return
     const measure = () => resize({ w: el.clientWidth, h: el.clientHeight })
     measure()
     const ob = new ResizeObserver(measure)
     ob.observe(el)
     return () => ob.disconnect()
-  }, [])
+  }, [open])
   useLayoutEffect(() => {
     for (const tab of board.current?.querySelectorAll<HTMLElement>('[data-dock-tab][aria-selected=true]') ??
       []) {

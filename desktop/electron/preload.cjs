@@ -69,7 +69,7 @@ contextBridge.exposeInMainWorld('lumi', {
   openPath: (p) => ipcRenderer.invoke('lumi:open-path', p),
   openCodexThread: (id) => ipcRenderer.invoke('lumi:open-codex-thread', id),
   revealInFolder: (p) => ipcRenderer.invoke('lumi:reveal-path', p),
-  pathExists: (p) => ipcRenderer.invoke('lumi:path-exists', p),
+  pathExists: (p, options) => ipcRenderer.invoke('lumi:path-exists', p, options),
   readText: (p) => ipcRenderer.invoke('lumi:read-text', p),
   // Electron 33 起拿文件绝对路径的唯一途径（File.path 已移除）；拿不到返回空串
   getPathForFile: (file) => {

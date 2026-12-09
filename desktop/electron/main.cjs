@@ -411,14 +411,14 @@ ipcMain.handle('lumi:connection', (_event, id) => {
 ipcMain.handle('lumi:open-path', (_e, p) => shell.openPath(String(p)))
 ipcMain.handle('lumi:open-codex-thread', (_e, id) => shell.openExternal(codexThreadUrl(id)))
 ipcMain.handle('lumi:reveal-path', (_e, p) => shell.showItemInFolder(String(p)))
-// 预览打开时探测文件是否还在（被移动/改名/删除则 false）；渲染卡片时不调，零开销。
-// 用异步 access：避免 existsSync 在离线网络盘上同步阻塞整个主进程。
-ipcMain.handle('lumi:path-exists', async (_e, p) => {
+ipcMain.handle('lumi:path-exists', async (_event, path, options) => {
   try {
-    await fs.promises.access(String(p))
-    return true
-  } catch {
-    return false
+    const stat = await fs.promises.stat(path)
+    if (!options?.includeSize) return true
+    return stat.isFile() && { size: stat.size }
+  } catch (error) {
+    if (!options?.includeSize || error.code === 'ENOENT' || error.code === 'ENOTDIR') return false
+    throw error
   }
 })
 

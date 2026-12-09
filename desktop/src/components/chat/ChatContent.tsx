@@ -1,5 +1,5 @@
+import type { PreviewFile } from '../../lib/previewState'
 import type { ReactNode } from 'react'
-import type { Artifact } from '../../types'
 import type { Segment } from '../../lib/chatSegments'
 import { FileCards } from '../Artifacts'
 import { AgentGroup } from './AgentViews'
@@ -11,9 +11,10 @@ export function ChatContent({ children }: { children: ReactNode }) {
   return <div className="chat-body max-w-3xl mx-auto w-full px-6 py-8 space-y-5">{children}</div>
 }
 
-export function ChatSegment({ segment, onOpenFile, activePath, fileSrc, onOpenAgent, onOpenActivity }: ToolNavigation & {
+export function ChatSegment({ segment, workspaceDir, onOpenFile, activePath, fileSrc, onOpenAgent, onOpenActivity }: ToolNavigation & {
+  workspaceDir: string
   segment: Segment
-  onOpenFile: (file: Artifact) => void
+  onOpenFile: (file: PreviewFile) => void
   activePath?: string
   fileSrc?: (path: string) => string | undefined
 }) {
@@ -21,6 +22,6 @@ export function ChatSegment({ segment, onOpenFile, activePath, fileSrc, onOpenAg
     case 'tools': return <ToolGroup tools={segment.tools} onOpenAgent={onOpenAgent} onOpenActivity={onOpenActivity} />
     case 'agent': return <AgentGroup items={segment.items} />
     case 'files': return <FileCards files={segment.files} onOpen={onOpenFile} activePath={activePath} />
-    case 'item': return <ItemView item={segment.item} fileSrc={fileSrc} onOpenFile={onOpenFile} />
+    case 'item': return <ItemView item={segment.item} workspaceDir={workspaceDir} fileSrc={fileSrc} onOpenFile={onOpenFile} />
   }
 }
