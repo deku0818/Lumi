@@ -2156,6 +2156,11 @@ export default function App() {
                     aria-label={t('chat.toBottom')}
                     className="scroll-jump absolute bottom-4 left-1/2 -ml-[17px]"
                   >
+                    {(running || observingCronRun) && !approval && !clarify && conn !== 'failed' && (
+                      <span className="scroll-jump-dots" aria-hidden="true">
+                        <i /><i /><i />
+                      </span>
+                    )}
                     <ChevronDown className="h-[18px] w-[18px]" />
                   </button>
                 )}

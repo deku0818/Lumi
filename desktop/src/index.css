@@ -818,6 +818,15 @@ body.resizing-col iframe { pointer-events: none !important; }
   border-color: color-mix(in srgb, var(--color-accent) 50%, var(--color-line));
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.36), 0 0 16px color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
+.scroll-jump-dots { display: flex; gap: 3px; }
+.scroll-jump-dots > i {
+  width: 4px; height: 4px; border-radius: 50%; background: currentColor;
+  animation: lumi-blink 2.4s ease-in-out infinite;
+}
+.scroll-jump-dots > :nth-child(2) { animation-delay: -.32s; }
+.scroll-jump-dots > :nth-child(3) { animation-delay: -.64s; }
+.scroll-jump:is(:hover, :focus-visible) .scroll-jump-dots,
+.scroll-jump:not(:hover, :focus-visible) .scroll-jump-dots + svg { display: none; }
 .scroll-jump::before {
   content: ''; position: absolute; inset: -1px; border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
