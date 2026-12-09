@@ -40,15 +40,15 @@ export function ApprovalModePicker({
         <button
           title={t('approval.label')}
           aria-label={t(`approval.${value}` as const)}
-          className={`group flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs transition outline-none border ${
+          className={`group flex items-center gap-1.5 px-2 py-1 rounded-lg text-[13px] transition outline-none border ${
             isAuto
               ? 'border-primary/45 text-primary bg-primary/[0.08]'
               : 'border-transparent text-muted-foreground hover:text-ink hover:bg-canvas/60'
           }`}
         >
-          <ShieldCheck size={13} className={isAuto ? 'text-primary' : ''} />
+          <ShieldCheck size={15} className={isAuto ? 'text-primary' : ''} />
           <span className={isAuto ? 'font-medium' : 'text-ink'}>{t(`approval.${value}` as const)}</span>
-          <ChevronDown size={13} className="shrink-0 transition-transform group-data-[state=open]:rotate-180" />
+          <ChevronDown size={15} className="shrink-0 transition-transform group-data-[state=open]:rotate-180" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-64">

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { SlidersHorizontal, Boxes, Server, Send, Plug, Wrench, Info, Monitor, Sun, Moon, Minus, Plus } from 'lucide-react'
+import { SlidersHorizontal, Boxes, Server, Send, Plug, Wrench, Info, Monitor, Sun, Moon } from 'lucide-react'
 import type { Gateway } from '../gateway'
 import type { ThemePref } from '../theme'
-import { type FontPref, DEFAULT_SIZE, MIN_SIZE, MAX_SIZE } from '../font'
 import { useI18n } from '../i18n'
 import { ProvidersPanel } from './ProvidersPanel'
 import { ChannelsPanel } from './ChannelsPanel'
@@ -12,7 +11,7 @@ import { EnvPanel } from './EnvPanel'
 import { AboutPanel } from './AboutPanel'
 import { FontPicker } from './FontPicker'
 import { UnattendedSettings } from './UnattendedSettings'
-import { Section, SectionGroup, Row, SegmentedControl, segmentShell } from './SettingsKit'
+import { Section, SectionGroup, Row, SegmentedControl } from './SettingsKit'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
@@ -45,8 +44,8 @@ export function SettingsDialog({
   connectionTarget?: { machine: string }
   themePref: ThemePref
   setThemePref: (p: ThemePref) => void
-  uiFont: FontPref
-  setUiFont: (p: FontPref) => void
+  uiFont: string
+  setUiFont: (family: string) => void
   notify: boolean
   setNotify: (v: boolean) => void
   gwFor: (id: string) => Gateway | undefined
@@ -176,8 +175,8 @@ function GeneralPanel({
 }: {
   themePref: ThemePref
   setThemePref: (p: ThemePref) => void
-  uiFont: FontPref
-  setUiFont: (p: FontPref) => void
+  uiFont: string
+  setUiFont: (family: string) => void
   notify: boolean
   setNotify: (v: boolean) => void
   gwFor: (id: string) => Gateway | undefined
@@ -198,10 +197,7 @@ function GeneralPanel({
           />
         </Row>
         <Row label={t('settings.uiFont')} hint={t('settings.uiFontHint')}>
-          <FontPicker value={uiFont.family} onChange={(family) => setUiFont({ ...uiFont, family })} />
-        </Row>
-        <Row label={t('settings.fontSize')} hint={t('settings.fontSizeHint')}>
-          <SizeStepper value={uiFont.size} onChange={(size) => setUiFont({ ...uiFont, size })} />
+          <FontPicker value={uiFont} onChange={setUiFont} />
         </Row>
       </Section>
 
@@ -214,33 +210,3 @@ function GeneralPanel({
     </SectionGroup>
   )
 }
-
-// 字号 / 条数步进器容器：复用 SegmentedControl 的药丸外壳（segmentShell），只加垂直居中，避免边框漂移
-const PILL_WRAP = `${segmentShell} items-center`
-const STEP_BTN =
-  'flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:text-ink hover:bg-line/30 transition disabled:opacity-30 disabled:hover:bg-transparent'
-
-const clampSize = (n: number) => Math.min(MAX_SIZE, Math.max(MIN_SIZE, n))
-
-// 字号步进器：− [n] + ，限定 MIN_SIZE..MAX_SIZE；点击数字重置为默认。
-function SizeStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  return (
-    <div className={PILL_WRAP}>
-      <button className={STEP_BTN} onClick={() => onChange(clampSize(value - 1))} disabled={value <= MIN_SIZE}>
-        <Minus size={14} />
-      </button>
-      <button
-        onClick={() => onChange(DEFAULT_SIZE)}
-        title={`${DEFAULT_SIZE}px`}
-        className="min-w-12 text-center text-sm tabular-nums text-ink hover:text-primary transition"
-      >
-        {value}px
-      </button>
-      <button className={STEP_BTN} onClick={() => onChange(clampSize(value + 1))} disabled={value >= MAX_SIZE}>
-        <Plus size={14} />
-      </button>
-    </div>
-  )
-}
-
-// 「最近」显示条数步进器：− [n 条] + ，范围 5–100、步进 5；点数字回默认 20。

@@ -115,7 +115,7 @@ export function NewChatTarget({ value, onChange, ensureMachine }: NewChatTargetP
   return <>
     <div className="new-chat-target">
       <DropdownMenu onOpenChange={open => { if (!open) setSearch('') }}>
-        <DropdownMenuTrigger asChild><button className="new-chat-project" title={value?.unscoped ? t('ssh.noProjectHint') : value?.path}><Folder size={14} /><span>{value?.name || t('picker.choose')}</span><ChevronDown size={10} /></button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><button className="new-chat-project" title={value?.unscoped ? t('ssh.noProjectHint') : value?.path}><Folder size={15} /><span>{value?.name || t('picker.choose')}</span><ChevronDown size={10} /></button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top" sideOffset={2} className="lumi-target-menu w-[338px] max-w-[calc(100vw-3rem)]" onFocusCapture={e => { if (e.target === e.currentTarget) projectSearch.current?.focus() }} onCloseAutoFocus={e => e.preventDefault()}>
           <MenuSearch ref={projectSearch} value={search} onChange={e => setSearch(e.target.value)} placeholder={t('ssh.projectSearch')} aria-label={t('ssh.projectSearch')} onKeyDown={searchKey} />
           <ScrollFade className="max-h-[146px]">
@@ -129,17 +129,17 @@ export function NewChatTarget({ value, onChange, ensureMachine }: NewChatTargetP
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu onOpenChange={open => { if (!open) setMachineSearch('') }}>
-        <DropdownMenuTrigger asChild><button className="new-chat-machine">{backend === 'local' ? <Laptop size={14} /> : <Server size={14} />}<span>{machineName(backend)}</span></button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><button className="new-chat-machine">{backend === 'local' ? <Laptop size={15} /> : <Server size={15} />}<span>{machineName(backend)}</span></button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top" sideOffset={2} className="lumi-target-menu w-[338px] max-w-[calc(100vw-3rem)]" onFocusCapture={e => { if (e.target === e.currentTarget) hostSearch.current?.focus() }} onCloseAutoFocus={e => e.preventDefault()}>
           <MenuSearch ref={hostSearch} value={machineSearch} onChange={e => setMachineSearch(e.target.value)} placeholder={t('ssh.machineSearch')} aria-label={t('ssh.machineSearch')} onKeyDown={searchKey} />
-          <ScrollFade className="max-h-[146px]">{machines.filter(machine => machine.enabled !== false && machineName(machine.id).toLowerCase().includes(machineSearch.toLowerCase())).map(machine => <DropdownMenuItem className="lumi-target-item" key={machine.id} onSelect={() => void chooseMachine(machine.id)}>{machine.id === 'local' ? <Laptop size={14} /> : <Server size={14} />}<span className="truncate">{machineName(machine.id)}</span>{backend === machine.id && <Check size={13} className="ml-auto text-muted-foreground" />}</DropdownMenuItem>)}</ScrollFade>
+          <ScrollFade className="max-h-[146px]">{machines.filter(machine => machine.enabled !== false && machineName(machine.id).toLowerCase().includes(machineSearch.toLowerCase())).map(machine => <DropdownMenuItem className="lumi-target-item" key={machine.id} onSelect={() => void chooseMachine(machine.id)}>{machine.id === 'local' ? <Laptop size={15} /> : <Server size={15} />}<span className="truncate">{machineName(machine.id)}</span>{backend === machine.id && <Check size={13} className="ml-auto text-muted-foreground" />}</DropdownMenuItem>)}</ScrollFade>
           <DropdownMenuSeparator /><DropdownMenuItem className="lumi-target-item text-muted-foreground" onSelect={() => setEditingHost(null)}><Plus size={14} />{t('ssh.add')}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" aria-label={t('ssh.connectionSettings')} onClick={() => {
         if (backend === 'local') { setEditingHost(null); return }
         void window.lumi.backends?.list().then(state => setEditingHost(state.remotes.find(item => item.id === backend) || null))
-      }}><Settings2 size={14} /></Button>
+      }}><Settings2 size={15} /></Button>
     </div>
     {editingHost !== undefined && <SshHostForm initial={editingHost ?? undefined} continueLabel={t('ssh.chooseProjectFolder')} onClose={() => setEditingHost(undefined)} onConnected={machine => {
       setEditingHost(undefined)

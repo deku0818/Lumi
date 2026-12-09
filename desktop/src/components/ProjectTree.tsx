@@ -89,7 +89,7 @@ function FolderRow(props: BranchProps & { name: string }) {
     <div>
       <button aria-expanded={expanded} title={path} onClick={() => expansion.toggle(path)}>
         <Arrow size={12} />
-        <Icon size={14} />
+        <Icon size={15} />
         <span>{name}</span>
       </button>
       {expanded && (
@@ -141,7 +141,7 @@ function Branch(props: BranchProps) {
             title={file.path}
             onClick={() => onOpen(file)}
           >
-            <Icon size={14} />
+            <Icon size={15} />
             <span>{file.name}</span>
           </button>
         )
@@ -189,12 +189,12 @@ export function ProjectTree({
             expansion.preserveOnOpen(path)
             onOpen({ ...file, path })
           }}>
-          <strong title={root}><FolderOpen size={14} />{basename(root) || t('dock.tree')}</strong>
+          <strong title={root}><FolderOpen size={15} />{basename(root) || t('dock.tree')}</strong>
           <Branch directories={directories} onListed={onListed} expansion={expansion} gateway={gateway} path={root} activePath={activePath} onOpen={onOpen} />
         </ProjectFileFilter>
       ) : (
         <div className="project-file-tree">
-          <strong title={root}><FolderOpen size={14} />{basename(root) || t('dock.tree')}</strong>
+          <strong title={root}><FolderOpen size={15} />{basename(root) || t('dock.tree')}</strong>
           <small>{t(root ? 'subagent.disconnected' : 'dock.noProject')}</small>
         </div>
       )}

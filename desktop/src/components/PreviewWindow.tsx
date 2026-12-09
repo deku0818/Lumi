@@ -261,7 +261,7 @@ export const PreviewWindow = memo(function PreviewWindow({
           </div>
         ) : (
           <div className="file-preview-empty">
-            <FolderOpen size={27} strokeWidth={1.4} />
+            <FolderOpen size={30} strokeWidth={1.4} />
             <strong>{t('dock.noOpenFile')}</strong>
             <p>{t('dock.chooseFile')}</p>
           </div>

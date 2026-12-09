@@ -9,9 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import './orb.css'
 
-// 分段控件 / 步进器共用的药丸容器（SettingsDialog 的 stepper 也 import 复用，避免边框透明度漂移）。
-export const segmentShell = 'inline-flex gap-0.5 p-0.5 rounded-lg bg-canvas/60 border border-line/40'
-
 // 设置页统一排版原语：一处定义、四个面板共用，取代各面板各自造的 Row/Field/Seg/卡片。
 // 目标是「一套 token 铺满全部面板」——标题字号、卡片、输入框、分段控件、间距只有一种写法。
 
@@ -36,12 +33,12 @@ export function Section({
       {(title || action) && (
         <div className="flex items-center justify-between gap-3 mb-1">
           {title && (
-            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink">{title}</h3>
+            <h3 className="flex items-center gap-2 text-[22px] leading-tight font-semibold text-ink">{title}</h3>
           )}
           {action}
         </div>
       )}
-      {desc && <p className="text-xs text-muted-foreground leading-relaxed mb-3">{desc}</p>}
+      {desc && <p className="text-[13px] text-muted-foreground leading-relaxed mb-3">{desc}</p>}
       {children}
     </section>
   )
@@ -63,10 +60,10 @@ export function Row({
   children: ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-3 border-b border-line/20 last:border-b-0">
+    <div className="flex items-center justify-between gap-4 py-4 border-b border-line/20 last:border-b-0">
       <div className="min-w-0">
-        <div className="text-[13px] text-ink">{label}</div>
-        {hint && <div className="text-xs text-muted-foreground mt-0.5">{hint}</div>}
+        <div className="text-[15px] text-ink">{label}</div>
+        {hint && <div className="text-[13px] text-muted-foreground mt-0.5">{hint}</div>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -87,12 +84,12 @@ export function Field({
 }) {
   return (
     <div>
-      <div className="text-xs text-muted-foreground mb-1.5">{label}</div>
+      <div className="text-[13px] text-muted-foreground mb-1.5">{label}</div>
       {children}
       {error ? (
-        <div className="text-[11px] text-error mt-1.5 break-words">{error}</div>
+        <div className="text-[13px] text-error mt-1.5 break-words">{error}</div>
       ) : (
-        hint && <div className="text-[11px] text-muted-foreground mt-1.5 leading-relaxed">{hint}</div>
+        hint && <div className="text-[13px] text-muted-foreground mt-1.5 leading-relaxed">{hint}</div>
       )}
     </div>
   )
@@ -245,7 +242,7 @@ export function SegmentedControl<T extends string>({
   className?: string
 }) {
   return (
-    <div className={cn(segmentShell, 'segment-track', className)}>
+    <div className={cn('segment-track inline-flex gap-0.5 p-0.5 rounded-lg bg-canvas/60 border border-line/40', className)}>
       <SegmentIndicator />
       {options.map((o) => {
         const on = o.val === value

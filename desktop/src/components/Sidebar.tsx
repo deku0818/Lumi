@@ -253,7 +253,7 @@ export const Sidebar = memo(function Sidebar({
       <div key={key} className="sidebar-project" data-open={projectOpen}>
         <div className="sidebar-project-head">
           <button onClick={() => toggleP(key)} className="sidebar-project-toggle" aria-expanded={projectOpen}>
-            <ProjectFolder size={14} className="shrink-0 text-muted-foreground" />
+            <ProjectFolder size={15} className="shrink-0 text-muted-foreground" />
             <span className="min-w-0 truncate font-medium">{pg.name}</span>
             {!projectOpen && projectState && (
               <span className="sidebar-project-state" data-state={projectState} title={t(projectState === 'running' ? 'bg.running' : 'sidebar.needsYou')} />
@@ -374,7 +374,7 @@ export const Sidebar = memo(function Sidebar({
         <div className="sidebar-utility">
           <button
             onClick={onOpenProjects}
-            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-xs transition ${
+            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-[13px] transition ${
               projectsActive ? 'bg-surface text-ink' : 'text-muted-foreground hover:bg-surface/60 hover:text-ink'
             }`}
           >
@@ -383,7 +383,7 @@ export const Sidebar = memo(function Sidebar({
           </button>
           <button
             onClick={onOpenScheduled}
-            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-xs transition ${
+            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-[13px] transition ${
               scheduledActive ? 'bg-surface text-ink' : 'text-muted-foreground hover:bg-surface/60 hover:text-ink'
             }`}
           >
@@ -476,7 +476,7 @@ function UpdateBar() {
 
 // 区段标题（置顶 / 最近）：浅色弱化的非折叠分隔标签
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <div className="px-3 pt-2.5 pb-1 text-[11px] text-muted-foreground/80">{children}</div>
+  return <div className="px-3 pt-2.5 pb-1 text-xs text-muted-foreground/80">{children}</div>
 }
 
 // 左下角账户入口：机器图标（带连接态点）+ 当前项目名 + 靠右连接名；向上弹出菜单（设置 / 语言子菜单）。
@@ -504,10 +504,10 @@ function AccountMenu({
               className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-canvas ${CONN_DOT[conn]}`}
             />
           </span>
-          <span className="flex-1 min-w-0 truncate text-xs text-ink" title={workspace}>
+          <span className="flex-1 min-w-0 truncate text-[13px] text-ink" title={workspace}>
             {workspace ? basename(workspace) : ''}
           </span>
-          <span className="shrink min-w-0 max-w-[45%] truncate text-[11px] text-muted-foreground">
+          <span className="shrink min-w-0 max-w-[45%] truncate text-xs text-muted-foreground">
             {machineName(backend, machines)}
           </span>
           <ChevronsUpDown size={14} className="shrink-0 text-muted-foreground" />

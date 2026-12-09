@@ -50,7 +50,7 @@ function TypewriterGreeting({ phrases, typingMs, paused }: {
   }, [phrases, typingMs, stopped])
 
   return (
-    <div className="home-greeting-wrap mb-9 text-center">
+    <div className="home-greeting-wrap mb-[30px] text-center">
       <h1 className="home-greeting serif" aria-label={frame.fullText}>
         <span className="home-greeting-space" aria-hidden>{frame.fullText}</span>
         <span className="home-greeting-typed" aria-hidden>

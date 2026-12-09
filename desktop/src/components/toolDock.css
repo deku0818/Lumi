@@ -122,7 +122,7 @@
     min-height: 25px;
     padding: 3px 6px;
     border-radius: 5px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--color-muted);
     white-space: nowrap;
     user-select: none;
@@ -217,7 +217,7 @@
   gap: 4px;
   padding: 0 7px 0 12px;
   border-bottom: 1px solid var(--color-line);
-  font-size: 11px;
+  font-size: 12px;
 }
 .file-path-bar > span {
   flex: 1;
@@ -259,13 +259,13 @@
   color: var(--color-muted);
 }
 .file-preview-empty strong {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 550;
   color: var(--color-ink);
 }
 .file-preview-empty p {
-  max-width: 235px;
-  font-size: 12px;
+  max-width: 250px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .tree-side,
@@ -362,15 +362,15 @@
   height: 100%;
   overflow: auto;
   padding: 5px 6px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .project-file-tree strong {
   gap: 7px;
   padding: 7px 4px;
 }
 .project-file-tree button {
-  gap: 5px;
-  min-height: 26px;
+  gap: 6px;
+  min-height: 28px;
   width: 100%;
   border-radius: 5px;
   text-align: left;

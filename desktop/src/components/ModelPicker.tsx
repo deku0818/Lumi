@@ -57,16 +57,16 @@ export function ModelPicker({
       <DropdownMenuTrigger asChild>
         <button
           title={t('model.switch')}
-          className="group flex items-center gap-1.5 max-w-60 px-2 py-1 rounded-lg text-xs text-muted-foreground hover:text-ink hover:bg-canvas/60 transition outline-none"
+          className="group flex items-center gap-1.5 max-w-60 px-2 py-1 rounded-lg text-[13px] text-muted-foreground hover:text-ink hover:bg-canvas/60 transition outline-none"
         >
-          {multi && <MachineMark id={machine.id} color={machine.color} size={13} />}
+          {multi && <MachineMark id={machine.id} color={machine.color} size={15} />}
           <span className="truncate">{active.model || t('model.default')}</span>
           {stored !== 'auto' && (
             <span className={stored === 'ultra' ? 'text-primary font-medium' : 'opacity-70'}>
               {levelLabel(stored, t)}
             </span>
           )}
-          <ChevronDown size={13} className="shrink-0 transition-transform group-data-[state=open]:rotate-180" />
+          <ChevronDown size={15} className="shrink-0 transition-transform group-data-[state=open]:rotate-180" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-60">

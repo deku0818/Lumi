@@ -178,8 +178,7 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  /* 学 Hermes：紧凑 13px 正文，桌面级密度；--ui-font-size 由设置→字号运行时覆写（font.ts） */
-  font-size: var(--ui-font-size, 13px);
+  font-size: 13px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -188,10 +187,8 @@ body {
   user-select: none;
 }
 
-/* 聊天流正文（用户气泡 + 助手 Markdown）跟随设置→字号联动；
-   流内工具卡等用固定 text-xs/text-sm，不受影响 */
 .chat-body {
-  font-size: calc(var(--ui-font-size, 13px) + 2px);
+  font-size: 14px;
 }
 
 .md,
@@ -260,7 +257,7 @@ pre {
   border: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent); border-radius: 7px;
 }
 .sidebar-search:focus-within { border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-line)); }
-.sidebar-search input { flex: 1; min-width: 0; background: transparent; outline: none; font-size: 12px; }
+.sidebar-search input { flex: 1; min-width: 0; background: transparent; outline: none; font-size: 13px; }
 .sidebar-search input::placeholder { color: var(--color-muted); }
 .sidebar-search button { display: grid; place-items: center; width: 20px; height: 24px; border-radius: 4px; }
 .sidebar-search button:hover { color: var(--color-ink); }
@@ -269,8 +266,8 @@ pre {
 .sidebar-project[data-open="false"] { margin-bottom: 2px; }
 .sidebar-project-head { position: relative; display: flex; align-items: center; height: 34px; border-radius: 8px; }
 .sidebar-project-head:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
-.sidebar-project-toggle { display: flex; flex: 1; min-width: 0; height: 34px; align-items: center; gap: 6px; padding: 0 7px; text-align: left; border-radius: 8px; font-size: 12px; }
-.sidebar-project-machine { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-right: 25px; min-width: 0; max-width: 45%; font-size: 10px; color: var(--color-muted); }
+.sidebar-project-toggle { display: flex; flex: 1; min-width: 0; height: 34px; align-items: center; gap: 6px; padding: 0 7px; text-align: left; border-radius: 8px; font-size: 13px; }
+.sidebar-project-machine { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-right: 25px; min-width: 0; max-width: 45%; font-size: 12px; color: var(--color-muted); }
 .sidebar-project-add { position: absolute; display: grid; place-items: center; right: 4px; top: 5px; width: 24px; height: 24px; border-radius: 6px; color: var(--color-muted); opacity: 0; transition: opacity 140ms, background 140ms; }
 .sidebar-project-head:hover .sidebar-project-add,
 .sidebar-project-head:has(:focus-visible) .sidebar-project-add { opacity: 1; }
@@ -280,7 +277,7 @@ pre {
 .sidebar-fold { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 260ms var(--ease-out), opacity 180ms ease; }
 .sidebar-fold[data-open="false"] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
 .sidebar-project-body { padding-top: 2px; }
-.sidebar-show-more { display: flex; align-items: center; width: 100%; height: 28px; padding: 0 8px 0 27px; text-align: left; font-size: 11px; color: var(--color-muted); }
+.sidebar-show-more { display: flex; align-items: center; width: 100%; height: 28px; padding: 0 8px 0 27px; text-align: left; font-size: 12px; color: var(--color-muted); }
 .sidebar-show-more:hover { color: var(--color-ink); }
 
 /* 状态与菜单占同一个尾部槽位；悬停只交叉淡入，不改变标题宽度。 */
@@ -459,7 +456,7 @@ pre {
 .preview-document { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 
 /* Markdown 文件中的只读笔记属性，不作用于聊天正文。 */
-.note-preview{max-width:768px;width:100%;margin:0 auto;padding:24px;font-size:calc(var(--ui-font-size,13px) + 1px);overflow-wrap:anywhere}
+.note-preview{max-width:768px;width:100%;margin:0 auto;padding:24px;font-size:14px;overflow-wrap:anywhere}
 .note-properties{font-size:12px;line-height:1.7;padding-bottom:18px;margin-bottom:24px;border-bottom:1px solid var(--color-line);font-family:var(--font-sans)}
 .note-properties summary{display:flex;align-items:center;justify-content:space-between;list-style:none;color:var(--color-muted);font-size:11px;cursor:pointer;user-select:none;padding:0 0 9px}
 .note-properties summary::-webkit-details-marker{display:none}
@@ -558,7 +555,8 @@ body.resizing-col iframe { pointer-events: none !important; }
   padding: 14px 16px 6px; /* 对齐 pt-3.5 px-4 pb-1.5 */
   border: 0;
   font: inherit;
-  line-height: 1.55; /* 对齐 body */
+  font-size: 14px;
+  line-height: 1.55;
   letter-spacing: inherit;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -884,8 +882,8 @@ body.resizing-col iframe { pointer-events: none !important; }
 .lumi-scroll-fade { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--color-muted) 22%,transparent) transparent; mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fade-top,0px),#000 calc(100% - var(--fade-bottom,0px)),transparent 100%); }
 .new-chat-home { position:relative; isolation:isolate; overflow:hidden; }
 .home-greeting-wrap { width:100%; max-width:760px; container-type:inline-size; }
-.home-greeting { display:inline-grid; margin:0; font-size:clamp(16px,4cqw,24px); font-weight:400; line-height:1.5; white-space:nowrap; }
-.home-greeting:lang(en) { font-size:clamp(12px,3cqw,24px); }
+.home-greeting { display:inline-grid; margin:0; font-size:clamp(16px,5cqw,28px); font-weight:400; line-height:1.35; white-space:nowrap; }
+.home-greeting:lang(en) { font-size:clamp(12px,3.8cqw,28px); }
 .home-greeting-space,.home-greeting-typed { grid-area:1/1; }
 .home-greeting-space { visibility:hidden; padding-right:4px; }
 .home-greeting-typed { justify-self:start; display:inline-flex; align-items:center; }
@@ -900,9 +898,9 @@ body.resizing-col iframe { pointer-events: none !important; }
 .new-chat-home > :not(.home-backdrop) { position:relative; z-index:1; }
 .new-chat-entry { position:relative; isolation:isolate; }
 .new-chat-entry::before { content:""; position:absolute; inset:-25px 0 -30px; z-index:-1; background:radial-gradient(ellipse at 50% 70%,color-mix(in srgb,var(--color-ink) 4%,transparent),transparent 68%); filter:blur(20px); pointer-events:none; }
-.new-chat-target { position:relative; z-index:1; height:54px; margin:0 14px -14px; padding:5px 10px 20px; display:flex; align-items:center; gap:8px; min-width:0; border-radius:18px 18px 0 0; background:linear-gradient(180deg,color-mix(in srgb,var(--color-surface) 96%,var(--color-panel)),color-mix(in srgb,var(--color-surface) 78%,var(--color-panel)) 60%,color-mix(in srgb,var(--color-surface) 35%,var(--color-panel))); border:1px solid color-mix(in srgb,var(--color-line) 16%,transparent); border-bottom:0; box-shadow:inset 0 1px 0 color-mix(in srgb,var(--color-panel) 70%,transparent); }
-.new-chat-entry .composer-glass { position:relative; z-index:2; border-radius:25px; }
-.new-chat-project,.new-chat-machine { display:flex; align-items:center; gap:7px; height:29px; min-width:0; padding:0 10px; border-radius:20px; font-size:12px; white-space:nowrap; }
+.new-chat-target { position:relative; z-index:1; height:55px; margin:0 14px -14px; padding:5px 10px 20px; display:flex; align-items:center; gap:8px; min-width:0; border-radius:18px 18px 0 0; background:linear-gradient(180deg,color-mix(in srgb,var(--color-surface) 96%,var(--color-panel)),color-mix(in srgb,var(--color-surface) 78%,var(--color-panel)) 60%,color-mix(in srgb,var(--color-surface) 35%,var(--color-panel))); border:1px solid color-mix(in srgb,var(--color-line) 16%,transparent); border-bottom:0; box-shadow:inset 0 1px 0 color-mix(in srgb,var(--color-panel) 70%,transparent); }
+.new-chat-entry .composer-glass { position:relative; z-index:2; border-radius:21px; }
+.new-chat-project,.new-chat-machine { display:flex; align-items:center; gap:7px; height:29px; min-width:0; padding:0 10px; border-radius:20px; font-size:13px; white-space:nowrap; }
 .new-chat-project { background:linear-gradient(180deg,color-mix(in srgb,var(--color-ink) 5%,var(--color-surface)),color-mix(in srgb,var(--color-ink) 2%,var(--color-surface))); box-shadow:inset 0 1px 0 color-mix(in srgb,var(--color-panel) 72%,transparent); }
 .new-chat-project span,.new-chat-machine span { overflow:hidden; text-overflow:ellipsis; }
 .new-chat-project:hover,.new-chat-machine:hover { background:color-mix(in srgb,var(--color-ink) 5%,var(--color-surface)); }
@@ -1057,18 +1055,16 @@ body.resizing-col iframe { pointer-events: none !important; }
   .ssh-steps li:not(:last-child)::after { margin-inline:2px; }
   .ssh-state-card { padding:17px 14px; }
 }
-.new-chat-entry .composer-toolbar { display:grid; grid-template-columns:28px auto minmax(0,1fr) 32px; gap:4px; }
+.new-chat-entry .composer-toolbar { display:grid; grid-template-columns:28px auto minmax(0,1fr) 32px; gap:clamp(4px,1.5%,11px); padding:0 16px 12px; }
 .new-chat-entry .composer-tools { display:contents; }
 .new-chat-entry .composer-model { order:3; min-width:0; justify-self:end; max-width:100%; }
-.new-chat-entry .composer-model > button { max-width:100%; font-size:11px; }
+.new-chat-entry .composer-model > button { max-width:100%; height:32px; }
 .new-chat-entry .composer-approval { order:2; min-width:0; }
-.new-chat-entry .composer-approval > button { height:32px; border-color:transparent; background:transparent; padding-inline:7px; font-size:11px; }
+.new-chat-entry .composer-approval > button { height:32px; border-color:transparent; background:transparent; padding-inline:7px; }
 .new-chat-entry .composer-approval > button span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .new-chat-entry .composer-submit { order:4; }
-.new-chat-entry .composer-layer { min-height:79px; padding:17px 18px 10px; font-size:13px; line-height:1.7; }
-.new-chat-entry .composer-toolbar { padding:0 13px 12px; grid-template-columns:28px auto minmax(0,1fr) 30px; }
-.new-chat-entry .composer-model > button { height:30px; }
-.new-chat-entry .composer-submit > button { width:30px; height:30px; background:linear-gradient(150deg,color-mix(in srgb,var(--color-accent) 80%,var(--color-panel)),var(--color-accent)); box-shadow:inset 0 1px 0 color-mix(in srgb,var(--color-panel) 30%,transparent),0 2px 5px color-mix(in srgb,var(--color-accent) 12%,transparent); }
+.new-chat-entry .composer-layer { min-height:82px; padding:16px; }
+.new-chat-entry .composer-submit > button { width:32px; height:32px; background:linear-gradient(150deg,color-mix(in srgb,var(--color-accent) 80%,var(--color-panel)),var(--color-accent)); box-shadow:inset 0 1px 0 color-mix(in srgb,var(--color-panel) 30%,transparent),0 2px 5px color-mix(in srgb,var(--color-accent) 12%,transparent); }
 .new-chat-target button svg { stroke-width:1.5; }
 .lumi-target-menu svg { stroke-width:1.4; }
 .lumi-menu-search > svg { stroke-width:1.35; }
