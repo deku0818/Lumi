@@ -6,6 +6,7 @@ import {
   useRef,
   useReducer,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
 import {
@@ -312,9 +313,6 @@ export default function App() {
   const closePreviewTab = useCallback(function closePreviewTab(path: string): void {
     dispatchPreview({ type: 'close', path })
   }, [])
-  const openImage = useCallback(function openImage(file: AttachedFile): void {
-    openPreview({ ...file, kind: 'image' })
-  }, [openPreview])
   const scrollRef = useRef<HTMLDivElement>(null)
   const historyScrollRef = useRef<{ sid: SessionKey; anchor: HistoryScrollAnchor } | null>(null)
   const historyRequests = useRef(new Set<string>())
@@ -2079,7 +2077,7 @@ export default function App() {
                       const node = <ChatSegment
                         key={key} segment={seg}
                         onOpenAgent={openSubagent} onOpenActivity={railBg?openActivity:undefined} onOpenFile={openPreview} activePath={hasPreview ? preview.activePath ?? undefined : undefined}
-                        fileSrc={thumbSrc} onOpenImage={openImage}
+                        fileSrc={thumbSrc}
                       />
                       // 用户气泡编辑态：气泡原位换成可编辑框（Save 前零副作用）
                       const userItem =
@@ -2207,7 +2205,10 @@ export default function App() {
     // token 都重渲染，裸对象会让所有消费者跟着一起重渲
     <MachinesProvider value={machinesCtx}>
     <SshPrompts />
-    <div className={`app-canvas h-full flex flex-col bg-canvas${view === 'newchat' ? ' app-home' : ''}`}>
+    <div
+      className={`app-canvas h-full flex flex-col bg-canvas${view === 'newchat' ? ' app-home' : ''}`}
+      style={{ '--floating-panel-gap': `${FLOAT_GAP}px` } as CSSProperties}
+    >
       {!isMacTitleBar && (
         <AppTitleBar onNewChat={startNewChat} onOpenSettings={openSettings} />
       )}
@@ -2246,7 +2247,7 @@ export default function App() {
         onDelete={setPendingDelete}
       />
       </div>
-      {sidebarOpen && <ResizeHandle {...sidebarW} edge="right" floating={!dockFullscreen} />}
+      {sidebarOpen && <ResizeHandle {...sidebarW} edge="right" placement={dockFullscreen ? 'overlay' : 'floating'} />}
 
       <div
         className="session-columns"
@@ -2301,7 +2302,7 @@ export default function App() {
                   }`}
                 >
                   <MachineIcon id={activeBackend} size={14} />
-                  <span className="truncate text-[13px] font-semibold text-ink">
+                  <span className="truncate text-[14px] font-normal text-ink">
                     {activeSession.title || activeSession.first_message}
                   </span>
                   {activeSession.workspace_dir && (

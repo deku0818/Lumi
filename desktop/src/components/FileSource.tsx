@@ -80,6 +80,19 @@ export function FileSource({ text, extension, wrap }: { text: string; extension:
     </div>
   )
 }
+
+export function FileViewModes({ preview, onChange }: { preview: boolean; onChange: (preview: boolean) => void }) {
+  const { t } = useI18n()
+  return <>
+    <button type="button" title={t('dock.render')} aria-label={t('dock.render')} aria-pressed={preview} onClick={() => onChange(true)}>
+      <Eye size={14} />
+    </button>
+    <button type="button" title={t('dock.source')} aria-label={t('dock.source')} aria-pressed={!preview} onClick={() => onChange(false)}>
+      <Code2 size={14} />
+    </button>
+  </>
+}
+
 export function TextDocument({
   url,
   localPath,
@@ -106,16 +119,7 @@ export function TextDocument({
       {controls &&
         createPortal(
           <div className="source-actions">
-            {rich && (
-              <>
-                <button title={t('dock.render')} aria-pressed={preview} onClick={() => setPreview(true)}>
-                  <Eye size={14} />
-                </button>
-                <button title={t('dock.source')} aria-pressed={!preview} onClick={() => setPreview(false)}>
-                  <Code2 size={14} />
-                </button>
-              </>
-            )}
+            {rich && <FileViewModes preview={preview} onChange={setPreview} />}
             {!preview && (
               <button title={t('dock.wrap')} aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
                 <WrapText size={14} />

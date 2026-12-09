@@ -227,7 +227,7 @@
   white-space: nowrap;
   text-align: left;
 }
-.file-path-bar button {
+:is(.file-path-bar, .message-preview-modes) button {
   width: 25px;
   height: 24px;
   display: grid;
@@ -235,8 +235,8 @@
   color: var(--color-muted);
   border-radius: 5px;
 }
-.file-path-bar button:hover,
-.file-path-bar button[aria-pressed='true'] {
+:is(.file-path-bar, .message-preview-modes) button:hover,
+:is(.file-path-bar, .message-preview-modes) button[aria-pressed='true'] {
   background: var(--color-surface);
   color: var(--color-ink);
 }
@@ -442,7 +442,6 @@
 }
 
 .session-columns[data-fullscreen] {
-  --dock-fullscreen-gap: 8px;
   position: relative;
 }
 .session-columns[data-fullscreen] > main {
@@ -454,7 +453,7 @@
   flex: 1;
   width: auto;
   max-width: none;
-  padding: var(--dock-fullscreen-gap);
+  padding: var(--floating-panel-gap);
   background: transparent;
 }
 .session-columns[data-nav-inset='mac'] {
@@ -470,7 +469,7 @@
 }
 .dock-expand-nav {
   position: absolute;
-  top: calc(var(--dock-fullscreen-gap) + 3px);
-  left: calc(var(--dock-fullscreen-gap) + var(--dock-nav-left));
+  top: calc(var(--floating-panel-gap) + 3px);
+  left: calc(var(--floating-panel-gap) + var(--dock-nav-left));
   z-index: 22;
 }

@@ -663,7 +663,7 @@ function SessionRow({
             onClick={() => onSelect(session.thread_id, backend)}
             onFocus={() => setHovered(true)}
             onBlur={() => setHovered(false)}
-            className={`session-select flex w-full items-center gap-2 rounded-lg text-[13px] transition-colors ${
+            className={`session-select flex w-full items-center gap-2 rounded-lg text-[14px] transition-colors ${
               active ? 'bg-surface text-ink' : 'text-ink/80'
             }`}
           >

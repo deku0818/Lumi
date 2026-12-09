@@ -21,7 +21,7 @@ export function MachineConnection({ machine, focusSidebar }: { machine: Machine;
         <button ref={trigger} className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-xs text-ink hover:bg-surface">
           <MachineMark id={machine.id} size={14} />
           <span className="truncate">{machine.name}</span>
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
             <StatusDot tone={stopped ? 'error' : 'warn'} />
             {t(stopped ? 'sidebar.disconnected' : 'sidebar.connecting')}
           </span>

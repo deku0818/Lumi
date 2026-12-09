@@ -33,16 +33,16 @@ export function ResizeHandle({
   width,
   setWidth,
   edge,
-  floating = false,
+  placement = 'inline',
 }: {
   width: number
   setWidth: (w: number) => void
   edge: 'left' | 'right'
   // 悬浮面板场景：占位容器比面板宽 FLOAT_GAP，热区据此平移贴回面板可见边缘。
   // 方向由 edge 定，调用方无从传错（把手不可见，错位了也看不出来）
-  floating?: boolean
+  placement?: 'inline' | 'floating' | 'overlay'
 }) {
-  const shift = floating ? (edge === 'left' ? FLOAT_GAP : -FLOAT_GAP) : 0
+  const shift = placement === 'floating' ? (edge === 'left' ? FLOAT_GAP : -FLOAT_GAP) : 0
   const onMouseDown = (e: ReactMouseEvent) => {
     e.preventDefault()
     const startX = e.clientX
@@ -64,7 +64,7 @@ export function ResizeHandle({
     <div
       onMouseDown={onMouseDown}
       style={shift ? { transform: `translateX(${shift}px)` } : undefined}
-      className="shrink-0 w-1.5 -mx-0.5 z-10 cursor-col-resize"
+      className={`shrink-0 w-1.5 z-10 cursor-col-resize ${placement === 'overlay' ? '-mx-0.75' : '-mx-0.5'}`}
     />
   )
 }
