@@ -7,7 +7,7 @@
 .session-tools {
   position: relative;
   min-height: 0;
-  max-width: 54%;
+  max-width: calc(100% - var(--workspace-snap-width));
   flex-shrink: 0;
   padding: 6px 6px 6px 0;
 }
@@ -495,6 +495,7 @@
   color: var(--color-muted);
 }
 @media (max-width: 690px) {
+  .session-columns > [role="separator"] { display: none; }
   .session-columns[data-tools-open] > main > :not(:first-child) {
     visibility: hidden;
   }

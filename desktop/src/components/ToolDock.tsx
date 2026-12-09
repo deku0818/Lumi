@@ -45,20 +45,21 @@ const icons = { files: FolderOpen, term: Terminal, activity: Activity, agent: Me
 const storageKey = 'lumi-tool-dock-layout-v1'
 export function useToolDock() {
   const [layout, save] = useState(() => restoreLayout(localStorage.getItem(storageKey)))
-  const [focusedTool, setFocus] = useState<Tool | null>(null)
-  const focus = focusedTool && findTool(layout, focusedTool)?.id
+  const [focusedTool, setFocus] = useState<Tool | 'workspace' | null>(null)
+  const focus = focusedTool && focusedTool !== 'workspace' ? findTool(layout, focusedTool)?.id : null
+  const fullscreen = focusedTool === 'workspace' || !!focus
   useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(layout))
   }, [layout])
   const reveal = useCallback((id: Tool) => {
     save((old) => open(old, id))
-    setFocus((current) => (current ? id : null))
+    setFocus(current => current && current !== 'workspace' ? id : current)
   }, [])
   function visible(id: Tool) {
     const g = findTool(layout, id)
     return !!g && g.active === id && (!focus || g.id === focus)
   }
-  return { layout, save, focus, setFocus, reveal, visible }
+  return { layout, save, focus, fullscreen, setFocus, reveal, visible }
 }
 type Dock = ReturnType<typeof useToolDock>
 export function ToolMenu({ layout, onReveal }: { layout: Layout; onReveal: (tool: Tool) => void }) {
@@ -99,17 +100,17 @@ type Drag = Gesture & { x: number; y: number; initial: Layout; moved: boolean; p
 type Hint = { target: string; zone: Zone; before?: Tool; rect: Rect }
 export function ToolDock({
   dock,
-  activityCount,
   open,
+  activityCount,
   children,
 }: {
   dock: Dock
-  activityCount: number
   open: boolean
+  activityCount: number
   children: Record<Tool, ReactNode>
 }) {
   const { t } = useI18n()
-  const { save, focus, setFocus } = dock
+  const { save, focus, fullscreen, setFocus } = dock
   const [draft, setDraft] = useState<Layout | null>(null)
   const l = draft ?? dock.layout
   const board = useRef<HTMLDivElement>(null),
@@ -122,8 +123,8 @@ export function ToolDock({
   const full = leaves.find(({ group }) => group.id === focus)
   const visible = full ? [{ group: full.group, rect: box }] : leaves
   useLayoutEffect(() => {
-    const el = board.current!
     if (!open) return
+    const el = board.current!
     const measure = () => resize({ w: el.clientWidth, h: el.clientHeight })
     measure()
     const ob = new ResizeObserver(measure)
@@ -147,7 +148,7 @@ export function ToolDock({
     setHint(null)
   }, [])
   useEffect(() => {
-    if (!focus && !drag) return
+    if (!fullscreen && !drag) return
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       cancel()
@@ -155,7 +156,7 @@ export function ToolDock({
     }
     window.addEventListener('keydown', onEscape)
     return () => window.removeEventListener('keydown', onEscape)
-  }, [focus, drag, cancel, setFocus])
+  }, [fullscreen, drag, cancel, setFocus])
   function start(e: ReactPointerEvent, params: Gesture) {
     if (e.button !== 0 || !e.isPrimary) return
     e.preventDefault()
@@ -266,8 +267,8 @@ export function ToolDock({
               })}
             </div>
             <div className="group-actions">
-              {button(full ? 'dock.restore' : 'dock.maximize', full ? Minimize2 : Maximize2, () =>
-                setFocus(full ? null : g.active),
+              {button(fullscreen ? 'dock.restore' : 'dock.maximize', fullscreen ? Minimize2 : Maximize2, () =>
+                setFocus(fullscreen ? null : g.active),
               )}
               {button('dock.close', X, () => {
                 save(remove(l, g.active))

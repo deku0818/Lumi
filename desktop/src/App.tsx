@@ -76,7 +76,7 @@ import { PreviewWindow } from './components/PreviewWindow.tsx'
 import { emptyPreviewState, previewReducer, type PreviewFile } from './lib/previewState.ts'
 import { CronPage } from './components/CronPage'
 import { RunsSection } from './components/CronRuns'
-import { WorkspaceWindow } from './components/WorkspaceWindow'
+import { WorkspaceWindow, WORKSPACE_SNAP_WIDTH } from './components/WorkspaceWindow'
 import { ToolDock, ToolMenu, useToolDock } from './components/ToolDock'
 import type { Tool } from './lib/dockLayout'
 import { SubagentDetail, SubagentsSection } from './components/Subagents'
@@ -212,7 +212,7 @@ export default function App() {
   // 统一右栏（执行记录/后台任务模块）开合：chat 与 cronjob 视图共用一份状态与宽度，
   // 收起在哪个视图都保持收起——对用户而言它是同一个部件
   const [railEnabled, toggleRail] = usePersistedFlag('lumi-rail-open')
-  const railW = useResizableWidth('lumi-workspace-width', 660, 260, 1100)
+  const railW = useResizableWidth('lumi-workspace-width', 660, WORKSPACE_SNAP_WIDTH)
   const dock = useToolDock()
   const railOpen = railEnabled && dock.layout.root !== null
   const { reveal, setFocus: setDockFocus } = dock
@@ -577,7 +577,7 @@ export default function App() {
   )
 
   const showRail = view === 'chat' || (view === 'cronjob' && !!activeCronJob)
-  const dockFullscreen = showRail && railOpen && !!dock.focus
+  const dockFullscreen = showRail && railOpen && dock.fullscreen
 
   // 贴底状态的唯一写入点：pinnedRef 供 layout effect / handler 同步读，showJump 是其渲染镜像，
   // 二者恒为反相——集中到一处保证不漂移。稳定引用，可安全进 effect/callback 依赖。
@@ -2247,7 +2247,7 @@ export default function App() {
         onDelete={setPendingDelete}
       />
       </div>
-      {sidebarOpen && <ResizeHandle {...sidebarW} edge="right" placement={dockFullscreen ? 'overlay' : 'floating'} />}
+      {sidebarOpen && <ResizeHandle start={() => delta => sidebarW.setWidth(sidebarW.width + delta)} placement={dockFullscreen ? 'overlay' : 'floating'} />}
 
       <div
         className="session-columns"
@@ -2332,7 +2332,8 @@ export default function App() {
         {renderMainContent()}
       </main>
       {showRail && (
-        <WorkspaceWindow {...railW} open={railOpen} fullscreen={dockFullscreen}>
+        <WorkspaceWindow {...railW} open={railOpen} fullscreen={dockFullscreen}
+          onCollapse={toggleRail} onFullscreen={() => setDockFocus('workspace')}>
           <ToolDock dock={dock} open={railOpen} activityCount={railCount}>
             {{
               files: (

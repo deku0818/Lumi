@@ -28,7 +28,7 @@ async function browserFixture() {
       import {ToolDock,useToolDock} from './src/components/ToolDock';
       import {ChatSegment} from './src/components/chat/ChatContent';
       import {previewReducer,emptyPreviewState} from './src/lib/previewState';
-      import {WorkspaceWindow} from './src/components/WorkspaceWindow';
+      import {WorkspaceWindow,WORKSPACE_SNAP_WIDTH} from './src/components/WorkspaceWindow';
       import {useResizableWidth} from './src/components/ResizeHandle';
       window.pageState='missing';
       window.lumi={
@@ -69,15 +69,16 @@ async function browserFixture() {
       function Fixture(){
         const [preview,dispatch]=useReducer(previewReducer,emptyPreviewState);
         const [open,setOpen]=useState(true);
-        const width=useResizableWidth('preview-test-width',440,360,920),dock=useToolDock();
+        const width=useResizableWidth('preview-test-width',440,WORKSPACE_SNAP_WIDTH),dock=useToolDock();
         const openFile=file=>{dispatch({type:'open',owner:'test',file});setOpen(true)};
-        Object.assign(window,{__fixture:{choose:name=>openFile(files.find(file=>file.path.startsWith('/'+name+'.'))),show:setOpen,focus:dock.focus}});
-        return <div style={{height:'100vh',display:'flex',justifyContent:'flex-end'}}>
-          <main style={{flex:1,minWidth:0}}><ChatSegment segment={segment} workspaceDir='/' onOpenFile={openFile}/></main>
-          <WorkspaceWindow {...width} open={open}><ToolDock dock={dock} open={open} activityCount={0}>{{files:
+        Object.assign(window,{__fixture:{choose:name=>openFile(files.find(file=>file.path.startsWith('/'+name+'.'))),show:setOpen,focus:dock.fullscreen}});
+        return <div style={{height:'100vh',display:'flex',paddingLeft:140}}>
+          <div className="session-columns" data-fullscreen={open && dock.fullscreen || undefined}>
+          <main style={{flex:1,minWidth:0}}><ChatSegment segment={segment} workspaceDir='/' onOpenFile={openFile}/><button id="rail-toggle" onClick={()=>setOpen(!open)}>Toggle</button></main>
+          <WorkspaceWindow {...width} open={open} fullscreen={dock.fullscreen} onCollapse={()=>setOpen(false)} onFullscreen={()=>dock.setFocus('workspace')}><ToolDock dock={dock} open={open} activityCount={0}>{{files:
             <PreviewWindow files={preview.files} activePath={preview.activePath} remote={false} projectRoot='/' projectGateway={projectGateway} visible={open}
               onOpen={openFile} onSelect={path=>dispatch({type:'select',path})} onCloseTab={path=>dispatch({type:'close',path})}/>,
-            term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div>}
+            term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div></div>}
       createRoot(document.getElementById('root')).render(<Fixture/>);` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' },
     define: { 'process.env.NODE_ENV': '"production"' },
@@ -243,6 +244,63 @@ async function browserFixture() {
   await input({ type: 'mouseMoved', x: 100, y: start.y })
   await pause(80)
   drag.afterMove = await run('document.querySelector(".session-tools").clientWidth')
+  await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {width:2400,height:800,deviceScaleFactor:1,mobile:false})
+  const inspector = () => run(`(()=>{
+    const area=document.querySelector('.session-columns').getBoundingClientRect()
+    const pane=document.querySelector('.session-tools')
+    return {left:area.left,right:area.right,width:pane.clientWidth,full:!!document.querySelector('.session-columns[data-fullscreen]'),
+      closed:pane.hidden,groups:document.querySelectorAll('.group-head').length,
+      dragging:document.body.classList.contains('resizing-col')}
+  })()`)
+  const initial = await inspector()
+  const moveTo = async x => { await input({type:'mouseMoved',x,y:200,buttons:1}); await pause(50) }
+  const releaseAt = x => input({type:'mouseReleased',x,y:200,button:'left',clickCount:1})
+  async function grabRail() {
+    const x = await run("(()=>{const r=document.querySelector('.session-columns > [role=separator]').getBoundingClientRect();return r.x+r.width/2})()")
+    await input({type:'mouseMoved',x,y:200})
+    await input({type:'mousePressed',x,y:200,button:'left',clickCount:1})
+  }
+  await grabRail()
+  await moveTo(initial.left+160)
+  const wide = await inspector()
+  if (wide.full || wide.width<=1100 || wide.width<=(initial.right-initial.left)*.54) throw Error('Rail stopped before the fullscreen threshold')
+  await moveTo(initial.left+116)
+  const full = await inspector()
+  if (!full.full || full.groups!==initial.groups || full.dragging) throw Error('Dragging left must maximize the workspace and end the drag')
+  await releaseAt(initial.left+116)
+  await escape(false)
+  await wait("!window.__fixture.focus")
+  if ((await inspector()).width!==initial.width) throw Error('Escape must restore the pre-drag width')
+  await grabRail()
+  await moveTo(initial.right-125)
+  if ((await inspector()).closed) throw Error('Rail collapsed above its threshold')
+  await moveTo(initial.right-115)
+  const closed = await inspector()
+  if (!closed.closed || closed.dragging) throw Error('Dragging right must collapse the workspace and end the drag')
+  await releaseAt(initial.right-115)
+  await run("document.querySelector('#rail-toggle').click()")
+  await wait("!document.querySelector('.session-tools').hidden")
+  if ((await inspector()).width!==initial.width) throw Error('Reopening must restore the pre-drag width')
+  await grabRail()
+  await moveTo(initial.left+160)
+  await releaseAt(initial.left+160)
+  if (Number(await run("localStorage.getItem('preview-test-width')"))!==wide.width) throw Error('Wide split was not saved')
+  await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride')
+  const narrower = await inspector()
+  if (narrower.full || narrower.width>=wide.width) throw Error('Window resize must fit the split without maximizing it')
+  await grabRail()
+  const movedX = narrower.right-narrower.width+31
+  await moveTo(movedX)
+  await releaseAt(movedX)
+  if (Math.abs((await inspector()).width-(narrower.width-31))>1) throw Error('Drag jumped to the stored width after a window resize')
+  const fitted = await inspector()
+  await grabRail()
+  await moveTo(fitted.left+100)
+  await releaseAt(fitted.left+100)
+  await wait("!!document.querySelector('[title=\"dock.restore\"]')")
+  await run("document.querySelector('[title=\"dock.restore\"]').click()")
+  await wait("!window.__fixture.focus")
+  if ((await inspector()).width!==fitted.width) throw Error('Restore button must return to the fitted split width')
   win.webContents.debugger.detach()
   await run('window.__fixture.show(false)')
   await wait("document.querySelector('.session-tools').hidden")
@@ -279,7 +337,7 @@ if (process.versions.electron) {
       assert.equal(splitEmpty, true, 'The empty preview must reserve its reading area alongside the tree')
       assert.equal(hidden, true, 'The active document must inherit the closed window visibility')
       assert.equal(during, true, 'The parent must own drag events over iframe content')
-      assert.equal(drag.width, 360, 'Dragging right must narrow to the configured minimum plus its edge gap')
+      assert.equal(drag.width, 340, 'An ordinary drag must track the pointer by 100 pixels')
       assert.equal(drag.resizing, false, 'Mouse release must clean up drag state')
       assert.equal(drag.pointer, 'auto', 'The HTML document must become interactive again')
       assert.equal(drag.afterMove, drag.width, 'Moving after release must not resize the pane')
