@@ -31,6 +31,7 @@ type MessageComposerProps = Pick<ComponentProps<typeof Composer>, 'value' | 'onC
   onToolModeChange: (mode: ToolMode) => void
   classifierLabel?: string
   onSubmit: () => void
+  quoteTray?: ReactNode
   sendDisabled: boolean
   chat?: {
     pending: PendingItem[]
@@ -44,12 +45,12 @@ export const MessageComposer = memo(function MessageComposer({
   value: input, onChange, disabled, placeholder, inputRef,
   commands, onLoadCommands, commandIndex, setCommandIndex, attachments, setAttachments, providers, activeModel, pickerBackend, machines,
   projectName, onSwitchModel, onSwitchEffort, toolMode, onToolModeChange, classifierLabel,
-  onSubmit, sendDisabled, chat,
+  onSubmit, sendDisabled, chat, quoteTray,
 }: MessageComposerProps) {
   const { t } = useI18n()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const commandMode = isCommandMode(input)
+  const commandMode = !quoteTray && isCommandMode(input)
   const matches = useMemo(() => commandMode ? matchCommands(commands, input.slice(1)) : [], [commandMode, commands, input])
   const menuOpen = commandIndex !== null && matches.length > 0
 
@@ -165,7 +166,7 @@ export const MessageComposer = memo(function MessageComposer({
               >
                 <span className="lumi-orb lumi-orb-sm" />
                 <span className="min-w-0 flex-1 truncate text-ink">
-                  {p.text || p.files?.map((f) => f.name).join(', ') || t('composer.pendingImage')}
+                  {p.text || (p.quotes?.length && t('quotes.count', { n: p.quotes.length })) || p.files?.map((f) => f.name).join(', ') || t('composer.pendingImage')}
                 </span>
                 <span className="shrink-0 text-[10.5px] text-muted-foreground">
                   {t('composer.pending')}
@@ -182,6 +183,7 @@ export const MessageComposer = memo(function MessageComposer({
             ))}
           </div>
         )}
+        {quoteTray}
         {attachments.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3.5 pt-3">
             {attachments.map(attachment => (

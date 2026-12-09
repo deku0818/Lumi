@@ -220,6 +220,7 @@ async def test_start_emits_gateway_ready():
         assert params["payload"] == {
             "version": __version__,
             "protocol": PROTOCOL,
+            "reply_quotes": True,
             "model": "fake-model",
             "workspace": ANY_WORKSPACE,
             "workspace_bound": True,

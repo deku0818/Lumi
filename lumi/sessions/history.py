@@ -14,9 +14,11 @@ from langgraph.types import StateSnapshot
 from lumi.agents.core.meta_message import (
     HISTORY_ID_KEY,
     HISTORY_KEY,
+    declared_items,
     extract_text_content,
     history_message_ids,
     should_show_human_message,
+    visible_user_text,
 )
 from lumi.agents.core.node_helpers.messages import dangling_tool_calls
 from lumi.sessions.thread_runs import ThreadRunLock, thread_runs
@@ -250,6 +252,55 @@ class HistoryReader:
                 for it in self._items
                 if it["kind"] == "user" and it.get("message_id")
             }
+        return result
+
+    async def reply_sources(
+        self, graph: CompiledStateGraph, thread_id: str, targets: set[str]
+    ) -> dict[str, dict]:
+        """分页客户端缺少轮次时，在后端按稳定消息身份还原来源。"""
+        config = {"configurable": {"thread_id": thread_id}}
+        segments = []
+        visited = set()
+        while True:
+            snapshot = await graph.aget_state(config)
+            messages = (snapshot.values or {}).get("messages", [])
+            if not messages:
+                return {}
+            segments.append(messages)
+            checkpoint = (
+                (snapshot.config or {}).get("configurable", {}).get("checkpoint_id", "")
+            )
+            previous = _previous(thread_id, checkpoint, messages)
+            if not previous:
+                break
+            if previous.checkpoint_id in visited:
+                raise ValueError("历史索引循环")
+            visited.add(previous.checkpoint_id)
+            config = self._config(previous)
+
+        seen: set[str] = set()
+        result = {}
+        turn = 0
+        question = ""
+        for messages in reversed(segments):
+            for identity, message in zip(history_message_ids(messages), messages):
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                if message.type == "human" and should_show_human_message(message):
+                    entries = declared_items(message)
+                    if entries:
+                        turn += len(entries)
+                        question = entries[-1].get("text", "")
+                    elif text := visible_user_text(message):
+                        turn += 1
+                        question = text
+                elif (
+                    message.type == "ai"
+                    and (key := f"{identity}:assistant") in targets
+                    and turn
+                ):
+                    result[key] = {"turn": turn, "question": question}
         return result
 
     async def fork_segments(

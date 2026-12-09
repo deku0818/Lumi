@@ -19,7 +19,8 @@ import {
 } from 'lucide-react'
 import { getControlConnection, openChatConnection, restoreMachineConnections } from './gatewayConnections.ts'
 import { captureHistoryScroll, restoreHistoryScroll, type HistoryScrollAnchor } from './historyScroll.ts'
-import { dispatchDraft, type Attachment } from './messageDelivery.ts'
+import { useReplyQuotes } from './components/chat/ReplyQuotes'
+import { dispatchDraft, type MessageDraft } from './messageDelivery.ts'
 import {
   addPending,
   dropPending,
@@ -31,6 +32,7 @@ import {
   type PendingItem,
   type SessionStore,
 } from './sessionReducer.ts'
+import { useMessageDraft } from './hooks/useMessageDraft'
 import { useLatest } from './hooks/useLatest'
 import { errorMessage } from '@/lib/utils'
 import { Gateway } from './gateway'
@@ -144,7 +146,6 @@ export default function App() {
   const [pendingRemoveProject, setPendingRemoveProject] = useState<Project | null>(null)
   const [newTarget, setNewTarget] = useState<ProjectTarget | null>(null)
   const newTargetRevision = useRef(0)
-  const [input, setInput] = useState('')
   const [commands, setCommands] = useState<SlashCommand[]>([])
   const [commandIndex, setCommandIndex] = useState<number | null>(0)
   const [sessions, setSessions] = useState<SessionMeta[]>([])
@@ -200,8 +201,6 @@ export default function App() {
   const [uiFont, setUiFont] = useUiFont()
   const { t } = useI18n()
   const [notify, setNotify] = useState(() => localStorage.getItem('lumi-notify') === '1')
-  // 本地图片内联；SSH 附件统一上传并发路径，由 Agent 按现有权限流程读取。
-  const [attachments, setAttachments] = useState<Attachment[]>([])
   // 主区视图：聊天 / 项目管理页 / 定时任务管理页 / 任务会话视图（某任务的某次执行对话 + Runs 侧栏）
   const [bgTasks, setBgTasks] = useState<BgTask[]>([]) // 后台任务全量快照（按 thread 过滤展示）
   const [preview, dispatchPreview] = useReducer(previewReducer, emptyPreviewState)
@@ -233,6 +232,11 @@ export default function App() {
   if (view === 'project') homeTarget = projectHome
   else if (view === 'newchat') homeTarget = newTarget
   const projectMode = view === 'project' || view === 'newchat'
+  const draftOwner = view === 'project' && projectHome
+    ? JSON.stringify([projectHome.backend, projectHome.path])
+    : projectMode ? 'newchat' : active
+  const { draft, setText: setInput, setAttachments, setQuotes, clear: clearDraft, restore: restoreDraft } = useMessageDraft(draftOwner)
+  const { text: input, attachments, quotes: draftQuotes } = draft
   const pickerBackend = homeTarget ? homeTarget.backend : activeBackend
   const pickerRef = useLatest(pickerBackend)
   const cmdTargetRef = useLatest(homeTarget ? sessionKey(homeTarget.backend, homeTarget.path) : active)
@@ -1330,10 +1334,6 @@ export default function App() {
   const openProjectHome = useCallback((path: string, backend = 'local') => {
     setProjectHome({ backend, path })
     setView('project')
-    // 输入栏在项目页与聊天页共用同一份 input/attachments：进项目页先清空，
-    // 免得上个会话的草稿/附件串到「在此项目开新会话」里
-    setInput('')
-    setAttachments([])
   }, [])
 
   // 项目主页输入岛：复用主输入栏（input/attachments/斜杠命令全共用），发送即在此项目
@@ -1341,9 +1341,7 @@ export default function App() {
   const startProjectChat = useCallback(async () => {
     const target = homeTarget
     if (!target?.path) { toast.info(t('ssh.selectProject')); return }
-    const text = input.trim()
-    const atts = attachments
-    if (!text && atts.length === 0) return
+    if (!draft.text.trim() && !draft.attachments.length) return
     // 机器已知离线时直接提示，保留草稿供恢复连接后重试。
     if (controlConns.current[target.backend]?.state !== 'open') {
       toast.error(t('projhome.offline'))
@@ -1351,11 +1349,10 @@ export default function App() {
     }
     let key: SessionKey
     try { key = await newSession(target.backend, target.path) } catch (error) { setView(view === 'newchat' ? 'newchat' : 'project'); toast.error(errorMessage(error)); return }
-    sendRef.current({ text, key, workspace: target.path, atts })
+    sendRef.current({ key, workspace: target.path, draft })
     // 清空放在发送派发之后：建会话若中途失败/悬挂，输入仍留在框里可重试，不丢字。
-    setInput('')
-    setAttachments([])
-  }, [homeTarget, newSession, input, attachments, t, view])
+    clearDraft(draftOwner, draft)
+  }, [homeTarget, newSession, draft, t, view, clearDraft, draftOwner])
 
   // 项目主页专用 API：只认目标机器的控制连接，缺位返回 undefined（同 gwForBackend）。
   // useCallback 稳定引用：ProjectHomePage 的加载 effect 依赖它，不稳会随 App 重渲染风暴重发
@@ -1536,6 +1533,7 @@ export default function App() {
     removeRow() // 再断言一次，纠正删除期间并发刷新读回的行
     connsRef.current[key]?.close()
     delete connsRef.current[key]
+    clearDraft(key)
     setStore((s) => {
       if (!(key in s)) return s
       const n = { ...s }
@@ -1584,15 +1582,28 @@ export default function App() {
       },
     }))
 
+  const quoteGateway = connsRef.current[active]
+  const loadQuoteHistory = useCallback(() => { if (active) void loadOlderHistory(active) }, [active, loadOlderHistory])
+  const quoteUI = useReplyQuotes({
+    stream: scrollRef, input: inputRef, quotes: draftQuotes, items,
+    complete: !cur?.historyCursor && !cur?.historyUnavailable,
+    owner: active, gateway: quoteGateway,
+    enabled: !!quoteGateway?.supportsReplyQuotes && (view === 'chat' || view === 'cronjob')
+      && !activeChannel && !observingCronRun && !dockFullscreen,
+    setQuotes, cursor: cur?.historyCursor,
+    loading: cur?.historyLoading, error: cur?.historyError, loadOlder: loadQuoteHistory,
+  })
+
   // override：项目主页输入岛用——显式指定文本/附件与目标会话（新建的会话此刻还没
   // 进 active），绕开「等 React 把新 state 渲染进闭包」的时序依赖。附件随 override 显式
   // 传入（调用方发送后自行清空），不再默默丢弃。
-  type SendOverride = { text: string; key: SessionKey; workspace: string; atts: Attachment[] }
+  type SendOverride = { key: SessionKey; workspace: string; draft: Required<MessageDraft> }
   const sendRef = useRef<(o?: SendOverride) => void>(() => {})
   const send = (o?: SendOverride) => {
     const sid = o?.key ?? active
-    const text = (o ? o.text : input).trim()
-    const atts = o ? o.atts : attachments
+    const outgoing = o?.draft ?? draft
+    const text = outgoing.text.trim()
+    const { quotes, attachments: atts } = outgoing
     const imgs = atts.filter((a) => a.kind === 'image')
     const fileRefs = atts.filter((a) => a.kind === 'file')
     const attCount = imgs.length + fileRefs.length
@@ -1600,9 +1611,13 @@ export default function App() {
     // 两种入口等价：非 override 时 sid=active，而 running 本就是 store[active]?.running
     // 运行中发送 = 插话：进托盘，等后端在下一个工具边界注入（见 sendMessage 注释）
     const busy = storeRef.current[sid]?.running ?? false
-    if (!sid || (!text && attCount === 0) || !gw) return
+    if (!sid || (!text && attCount === 0 && !quotes.length) || !gw) return
+    if (quotes.length && !gw.supportsReplyQuotes) {
+      toast.info(t('quotes.upgrade'))
+      return
+    }
     // 纯文本的已知斜杠命令走 run_command；带附件则一律走 send_message。
-    const [cmdName, cmdExtra] = attCount === 0 && text.startsWith('/') ? parseCommand(text) : ['', '']
+    const [cmdName, cmdExtra] = !quotes.length && attCount === 0 && text.startsWith('/') ? parseCommand(text) : ['', '']
     const cmd = cmdName ? commands.find((c) => c.name === cmdName) : undefined
     if (cmd && busy) {
       // 命令要单独开轮，插不进运行中的轮：留在输入框，等这轮结束再发
@@ -1612,14 +1627,15 @@ export default function App() {
     // 主动发送即视为「回到对话」：强制贴底，确保自己的消息与随后的回复都在视野内
     setPinned(true)
     if (!o) {
-      setInput('')
-      setAttachments([])
+      clearDraft(sid)
+      if (quotes.length) quoteUI.dismiss()
     }
     const files: AttachedFile[] = fileRefs.map((a) => ({ path: a.path, name: a.name }))
     const bubble = userBubble(
       text, // 可见正文只留用户输入；附件路径走 system-reminder，不污染气泡
       imgs.length ? imgs.map((a) => a.dataUrl) : undefined,
       files.length ? files : undefined,
+      quotes.length ? quotes : undefined,
     )
     // 此分支必须在乐观插入之前分流：/compact、/dream 这类系统命令不产生 checkpoint
     // 条目，不该插气泡（后端永远列不出，回合结束刷新时会当着用户的面消失；幽灵
@@ -1661,10 +1677,9 @@ export default function App() {
         ...prev,
       ])
     }
-    dispatchDraft(gw, { text, attachments: atts }, { remote: be !== 'local', toolMode, messageId: interjectId }, (err) => {
+    dispatchDraft(gw, { ...outgoing, text }, { remote: be !== 'local', toolMode, messageId: interjectId }, (err) => {
       // 首条消息的 override 同样需要恢复：上传失败时后端尚未收到正文或附件。
-      setInput(text)
-      setAttachments(atts)
+      restoreDraft(sid, outgoing)
       if (interjectId) {
         // 插话入箱失败（满额 / 断连）：只撤托盘，不动仍在跑的轮
         dropFromTray(sid, [interjectId])
@@ -1715,7 +1730,7 @@ export default function App() {
   // 原文（重答）或编辑后文本重走一轮。锚点只认 messageId——由 turn.start 上锚或
   // load_history 下发，不做序号/文本猜测：本地列表可能含后端没有的条目（发送失败
   // 残留等）。id 缺失或气泡已不在（历史被整理）即刷新对齐后端，不冒险截错。
-  // newText 为空 = 重新生成（保留原气泡），非空 = 编辑重发（换成新气泡）。
+  // 省略 newText 表示重新生成；带引用的编辑可以只保留引用。
   const timeTravel = (itemId: Item['id'], newText?: string) => {
     const sid = active
     const gw = connsRef.current[sid]
@@ -1742,7 +1757,7 @@ export default function App() {
           ...s[sid].items.slice(0, idx),
           newText === undefined
             ? { ...anchor, messageId: undefined }
-            : userBubble(newText, anchor.images, anchor.files),
+            : userBubble(newText, anchor.images, anchor.files, anchor.quotes),
         ],
         running: true,
         runStart: Date.now(),
@@ -1772,7 +1787,9 @@ export default function App() {
       .then(({ returned = [] }) => {
         if (!returned.length) return
         dropFromTray(sid, returned.map((it) => it.message_id ?? ''))
-        restoreToInput(returned.map((it) => it.text ?? ''))
+        const quotes = returned.flatMap(item => item.quotes ?? [])
+        restoreDraft(sid, { text: returned.map(it => it.text).filter(Boolean).join('\n'), attachments: [], quotes })
+        if (activeRef.current === sid && viewRef.current === 'chat') inputRef.current?.focus()
       })
       .catch(() => {})
   }
@@ -1787,16 +1804,10 @@ export default function App() {
       .then(({ withdrawn }) => {
         if (!withdrawn) return
         dropFromTray(sid, [mid])
-        restoreToInput([item.text])
+        restoreDraft(sid, { text: item.text, attachments: [], quotes: item.quotes ?? [] })
+        if (activeRef.current === sid && viewRef.current === 'chat') inputRef.current?.focus()
       })
       .catch(() => {})
-  }
-
-  // 退回的文本接回输入框（附件不退：已上传落盘，重发需重新添加）
-  const restoreToInput = (texts: string[]) => {
-    const back = texts.filter(Boolean).join('\n')
-    if (back) setInput((cur) => (cur.trim() ? `${cur}\n${back}` : back))
-    inputRef.current?.focus()
   }
 
   // 观测视图中断运行中的 cron run：调 stopCronRun（按 job_id 取消调度器里的执行），
@@ -1938,7 +1949,7 @@ export default function App() {
     </div>
   )
 
-  const hasDraft = input.trim() !== '' || attachments.length > 0
+  const hasDraft = input.trim() !== '' || attachments.length > 0 || (!projectMode && draftQuotes.length > 0)
 
   const composerOnline = (projectMode ? pickerConn : conn) === 'open'
   const sendCurrent = useCallback(() => sendRef.current(), [])
@@ -1957,6 +1968,7 @@ export default function App() {
       toolMode={toolMode} onToolModeChange={changeToolMode}
       classifierLabel={classifier.provider ? classifier.model : undefined}
       onSubmit={projectMode ? startProjectChat : sendCurrent}
+      quoteTray={projectMode ? undefined : quoteUI.tray}
       sendDisabled={!hasDraft || !composerOnline || (projectMode && !homeTarget?.path)}
       chat={projectMode ? undefined : {
         pending, onWithdraw: withdraw,
@@ -2074,19 +2086,26 @@ export default function App() {
                     {segments.map((seg) => {
                       const key = seg.kind === 'item' && seg.item.kind === 'user' && seg.item.arrival
                         ? `arrival:${seg.item.arrival.id}` : segKey(seg)
-                      const node = <ChatSegment
-                        key={key} segment={seg} workspaceDir={sessionWorkspace}
-                        onOpenAgent={openSubagent} onOpenActivity={railBg?openActivity:undefined} onOpenFile={openPreview} activePath={hasPreview ? preview.activePath ?? undefined : undefined}
-                        fileSrc={thumbSrc}
-                      />
+                      const userItem = seg.kind === 'item' && seg.item.kind === 'user' ? seg.item : null
+                      const sourceId = seg.kind === 'item' && seg.item.kind === 'assistant' && typeof seg.item.id === 'string'
+                        && !seg.item.id.startsWith('command:') ? seg.item.id : undefined
+                      const node = (
+                        <>
+                          {!!userItem?.quotes?.length && quoteUI.sentChip(userItem.quotes)}
+                          <ChatSegment segment={seg} workspaceDir={sessionWorkspace}
+                            onOpenAgent={openSubagent} onOpenActivity={railBg ? openActivity : undefined}
+                            onOpenFile={openPreview} activePath={hasPreview ? preview.activePath ?? undefined : undefined}
+                            fileSrc={thumbSrc}
+                          />
+                        </>
+                      )
                       // 用户气泡编辑态：气泡原位换成可编辑框（Save 前零副作用）
-                      const userItem =
-                        seg.kind === 'item' && seg.item.kind === 'user' ? seg.item : null
                       if (userItem && editingId === userItem.id) {
                         return (
                           <div key={key} data-history-id={key}>
                             <EditBubble
                               initial={userItem.text}
+                              allowEmpty={!!userItem.quotes?.length}
                               onCancel={() => setEditingId(null)}
                               onSave={(text) => timeTravel(userItem.id, text)}
                             />
@@ -2101,9 +2120,9 @@ export default function App() {
                       else if (key !== activeKey || !running) copyText = replyMap.get(key)?.text
                       const timeTravelable = userItem && canTimeTravel && !!userItem.messageId
                       const forkPoint = !userItem && canTimeTravel ? replyMap.get(key)?.forkPoint : undefined
-                      if (!copyText && !timeTravelable) return <div key={key} data-history-id={key}>{node}</div>
+                      if (!copyText && !timeTravelable) return <div key={key} data-history-id={key} data-reply={sourceId}>{node}</div>
                       return (
-                        <div key={key} data-history-id={key}>
+                        <div key={key} data-history-id={key} data-reply={sourceId}>
                           <HoverActions node={node} align={userItem ? 'end' : 'start'}>
                             {timeTravelable && (
                               <>
@@ -2148,6 +2167,7 @@ export default function App() {
                     />
                   </ChatContent>
                 </div>
+                {quoteUI.overlays}
                 {showJump && (
                   <button
                     type="button"

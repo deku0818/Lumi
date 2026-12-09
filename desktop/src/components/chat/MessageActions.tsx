@@ -10,17 +10,20 @@ export const USER_BUBBLE = 'bg-surface rounded-3xl rounded-br-lg px-4 py-2.5 whi
 // Save 前零副作用——截断与重发全部发生在 onSave 回调里。Enter 保存、Esc 取消。
 export function EditBubble({
   initial,
+  allowEmpty = false,
   onCancel,
   onSave,
 }: {
   initial: string
+  allowEmpty?: boolean
   onCancel: () => void
   onSave: (text: string) => void
 }) {
   const { t } = useI18n()
   const [text, setText] = useState(initial)
   const ref = useRef<HTMLTextAreaElement>(null)
-  const submit = () => text.trim() && onSave(text.trim())
+  const canSave = allowEmpty || !!text.trim()
+  const submit = () => { if (canSave) onSave(text.trim()) }
   // 进入编辑即聚焦、光标置尾（高度自适应交给 .composer 的 field-sizing）
   useEffect(() => {
     const el = ref.current
@@ -58,7 +61,7 @@ export function EditBubble({
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <Button size="sm" onClick={submit} disabled={!text.trim()}>
+        <Button size="sm" onClick={submit} disabled={!canSave}>
           {t('common.save')}
         </Button>
       </div>

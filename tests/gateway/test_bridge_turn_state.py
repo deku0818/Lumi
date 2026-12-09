@@ -242,3 +242,73 @@ async def test_pending_execution_keeps_history_during_recovery(tmp_path, bridge)
         isinstance(m, ToolMessage) and m.tool_call_id == "legacy-call"
         for m in snap.values["messages"]
     )
+
+
+async def test_reply_quotes_round_trip_without_parsing_user_xml(tmp_path, bridge):
+    from xml.etree.ElementTree import fromstring
+
+    from lumi.agents.core.meta_message import declared_items
+    from lumi.gateway.session import _history_items
+
+    literal = (
+        '<response-annotations><quote id="1">literal</quote></response-annotations>'
+    )
+    model = ScriptedLLM(
+        script=[[AIMessageChunk(content="重复的原文")] for _ in range(6)]
+    )
+    with (
+        patch("lumi.models.chain.create_llm", return_value=model),
+        patch.object(AgentBridge, "_build_tools", new=_no_tools),
+    ):
+        await bridge.initialize(project_dir=str(tmp_path))
+        for question in (literal, "第二轮"):
+            await _send(bridge, bridge.stream_response(question))
+        history = _history_items(await bridge.snapshot_messages())
+        assert "quotes" not in history[0] and history[0]["text"] == literal
+        quotes = [
+            {
+                "text": "原文",
+                "comment": "为什么 < &" if index == 0 else "",
+                "source": {
+                    "messageId": item["id"],
+                    "bodyOffsets": {"startOffset": 3, "endOffset": 5},
+                },
+            }
+            for index, item in enumerate(
+                it for it in history if it["kind"] == "assistant"
+            )
+        ]
+
+        async def check(stream, expected):
+            events = [event async for event in stream]
+            assert events[-1].kind.value == "turn.complete"
+            messages = await bridge.snapshot_messages()
+            human = next(
+                m for m in reversed(messages) if m.type == "human" and declared_items(m)
+            )
+            display = declared_items(human)[0]
+            assert display["text"] == expected
+            assert [q["source"]["turn"] for q in display["quotes"]] == [1, 2]
+            sent = next(m for m in reversed(model.requests[-1]) if m.type == "human")
+            blocks = [b["text"] for b in sent.content if b["type"] == "text"]
+            (prefix,) = [b for b in blocks if b.startswith("<response-annotations>")]
+            root = fromstring(prefix)
+            assert [q.attrib for q in root] == [
+                {"id": "1", "source-turn": "1"},
+                {"id": "2", "source-turn": "2"},
+            ]
+            assert root[0].findtext("source-question") == literal
+            assert root[0].findtext("comment") == "为什么 < &"
+            assert root[1].find("comment") is None
+            assert "messageId" not in prefix and "bodyOffsets" not in prefix
+            assert expected in blocks or expected == ""
+            assert _history_items([human])[0]["quotes"] == display["quotes"]
+            return human.id
+
+        first = await check(bridge.stream_response("", quotes=quotes), "")
+        second = await check(bridge.stream_regenerate(first), "")
+        edited = await check(bridge.stream_edit_resend(second, "编辑后"), "编辑后")
+        await check(bridge.stream_edit_resend(edited, ""), "")
+        await bridge.interject("插话", quotes=quotes, message_id="queued-quote")
+        pending = _history_items(bridge.take_interjections())[0]
+        assert pending["text"] == "插话" and pending["quotes"][1]["source"]["turn"] == 2

@@ -122,7 +122,7 @@ def _user_items(m) -> list[dict]:
     out: list[dict] = []
     for it in declared_items(m) or []:
         item = {"kind": "user", "text": it.get("text", "")}
-        for key in ("sender", "ts", "files"):
+        for key in ("sender", "ts", "files", "quotes"):
             if it.get(key):
                 item[key] = it[key]
         out.append(item)
@@ -732,6 +732,10 @@ async def _delete_session(session: GatewaySession, params: dict) -> dict:
     return {"thread_id": tid}
 
 
+async def _resolve_reply_quotes(session: GatewaySession, params: dict) -> dict:
+    return {"quotes": await session._bridge.resolve_reply_quotes(params["quotes"])}
+
+
 async def _list_sessions_rpc(session: GatewaySession, params: dict) -> dict:
     return await _list_sessions(session._bridge, params)
 
@@ -814,6 +818,7 @@ async def _clear_finished_bg_tasks(session: GatewaySession, params: dict) -> dic
 # 非流式 RPC 分发表。契约测试从 IMPLEMENTED_METHODS 读取实现的方法集合，
 # 新增方法只需在此登记 + events.json 声明，漂移会被测试直接抓住。
 _RPC_HANDLERS = {
+    "resolve_reply_quotes": _resolve_reply_quotes,
     "list_subagents": subagents.list_subagents,
     "subagent_history": subagents.subagent_history,
     "observe_subagent": subagents.observe_subagent,
@@ -922,6 +927,7 @@ class GatewaySession:
             {
                 "version": __version__,
                 "protocol": PROTOCOL,
+                "reply_quotes": True,
                 "model": self._bridge.model_name,
                 "workspace": self._bridge.workspace_dir,
                 # workspace 未绑定时仍会给出进程 cwd 兜底值（仅供展示），前端须据此区分
@@ -1096,6 +1102,7 @@ class GatewaySession:
                 tool_mode=params.get("tool_mode", "default"),
                 attachments=params.get("files"),
                 message_id=params.get("message_id", ""),
+                quotes=params.get("quotes"),
             )
         if method == "regenerate":
             return self._bridge.stream_regenerate(
@@ -1210,6 +1217,7 @@ class GatewaySession:
                 params.get("content", ""),
                 attachments=params.get("files"),
                 message_id=params.get("message_id", ""),
+                quotes=params.get("quotes"),
             )
             # 构造期间（图片存盘有 await）轮可能已收尾、没人再取收件箱：自己起轮发出
             self._flush_interjections()

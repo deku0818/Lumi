@@ -52,6 +52,7 @@ function appFixture() {
     async listProjects() { return { projects: [{ path: this.backend === 'aws' ? '/work/Coo' : '/work/Lumi', name: this.backend === 'aws' ? 'Coo' : 'Lumi', default: true }] } }
     async listBgTasks() { return { tasks: [] } }
     async listSessions() { return { sessions: [] } }
+    async loadHistory() { return { items: [] } }
     async setProvider(provider, model) {
       this.providerCalls = [...(this.providerCalls || []), { provider, model }]
       return { active: { provider, model } }
@@ -240,3 +241,21 @@ for (const workspace of ['/srv/Coo', '']) {
     assert.equal(app.render().sidebar.conn, 'failed')
   })
 }
+
+test('switching machines keeps the follow-up and its pending attachment in the originating chat', async () => {
+  const app = appFixture()
+  await app.render().sidebar.onNewChatIn('local', '/work/Lumi')
+  const local = app.render().composer
+  local.onChange('解释这段引用')
+  const attachment = { id: 1, kind: 'file', path: '/work/Lumi/example.txt', name: 'example.txt' }
+  await app.render().sidebar.onNewChatIn('aws', '/work/Coo')
+  local.setAttachments(previous => [...previous, attachment])
+  const remote = app.render().composer
+  assert.equal(remote.value, '')
+  assert.equal(remote.attachments.length, 0)
+  remote.onChange('remote question')
+  await app.render().sidebar.onSelect('thread', 'local')
+  const restored = app.render().composer
+  assert.equal(restored.value, '解释这段引用')
+  assert.equal(restored.attachments[0], attachment)
+})

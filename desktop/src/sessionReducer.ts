@@ -9,6 +9,7 @@ import type {
   HistoryItem,
   HistorySnapshot,
   Item,
+  ReplyQuote,
   SessionModelWire,
   ToolItem,
   Usage,
@@ -77,7 +78,7 @@ export const emptySession = (items: Item[] = []): SessionState => ({
 // load_history 的历史项 → 前端 Item
 function restore(h: HistoryItem): Item {
   if (h.kind === 'user')
-    return { id: h.id ?? nid(), kind: 'user', text: h.text ?? '', images: h.images, files: h.files, sender: h.sender, ts: h.ts, messageId: h.message_id }
+    return { id: h.id ?? nid(), kind: 'user', text: h.text ?? '', quotes: h.quotes, images: h.images, files: h.files, sender: h.sender, ts: h.ts, messageId: h.message_id }
   if (h.kind === 'assistant')
     return { id: h.id ?? nid(), kind: 'assistant', text: h.text ?? '', streaming: false, forkPoint: h.fork_point }
   return {
@@ -94,9 +95,9 @@ function restore(h: HistoryItem): Item {
 
 // 乐观插入的用户气泡（发送 / 编辑重发共用）。messageId 留空，等 turn.start 上锚。
 // ts 与服务端落库的到达时刻近似一致，重载前后时间头不跳变。
-export const userBubble = (text: string, images?: string[], files?: AttachedFile[]): PendingItem => {
+export const userBubble = (text: string, images?: string[], files?: AttachedFile[], quotes?: ReplyQuote[]): PendingItem => {
   const id = nid()
-  return { id, kind: 'user', text, images, files, ts: Date.now(), arrival: { id } }
+  return { id, kind: 'user', text, images, files, quotes, ts: Date.now(), arrival: { id } }
 }
 
 // 给最后一条尚未上锚的用户气泡打上后端消息 id（turn.start 事件驱动）。

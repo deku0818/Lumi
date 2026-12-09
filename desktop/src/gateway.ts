@@ -37,6 +37,7 @@ import type {
   ProjectResource,
   ProjectResourceKind,
   ProviderProfile,
+  ReplyQuote,
   ResumeValue,
   RpcMethod,
   RuntimeSettings,
@@ -61,6 +62,7 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void }
 
 export class Gateway {
   private ws: WebSocket | SshSocket | null = null
+  supportsReplyQuotes = false
   private handshaken = false
   private nextId = 1
   private pending = new Map<number, Pending>()
@@ -162,6 +164,7 @@ export class Gateway {
       // 照样会触发，在那里清零会让退避永远停在首档、永不进 failed
       if (frame.params?.type === 'gateway.ready') {
         this.retry = 0
+        this.supportsReplyQuotes = frame.params.payload.reply_quotes === true
         this.handshaken = true
         this.setState('open')
       }
@@ -187,6 +190,10 @@ export class Gateway {
     })
   }
 
+  resolveReplyQuotes(quotes: ReplyQuote[]): Promise<{ quotes: ReplyQuote[] }> {
+    return this.request('resolve_reply_quotes', { quotes })
+  }
+
   // content 为纯文本字符串，或多模态 content blocks 列表（text + image 块）；
   // files 为文件附件路径数组——后端统一拼标签给模型 + 写显示声明，前端不拼标签。
   // 本轮用户消息 id 由开轮的 turn.start 事件下发，不在 result 里。
@@ -197,9 +204,11 @@ export class Gateway {
     toolMode?: string,
     files?: string[],
     messageId?: string,
+    quotes?: ReplyQuote[],
   ): Promise<unknown> {
     return this.request('send_message', {
       content,
+      quotes: quotes?.length ? quotes : undefined,
       files: files?.length ? files : undefined,
       message_id: messageId || undefined,
       tool_mode: toolMode || undefined,

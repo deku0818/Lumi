@@ -16,6 +16,21 @@ const KEY = 'lumi-lang'
 type Dict = Record<string, string>
 
 const ZH: Dict = {
+  'quotes.turn': '第 {n} 轮回复',
+  'quotes.selected': '所选文本：',
+  'quotes.comment': '用户评论：',
+  'quotes.count': '{n} 条注释',
+  'quotes.unavailable': '这段原文已变更或不可用',
+  'quotes.editNth': '编辑第 {n} 条引用',
+  'quotes.removeNth': '移除第 {n} 条引用',
+  'quotes.add': '引用',
+  'quotes.edit': '编辑引用',
+  'quotes.optional': '添加评论（可选）…',
+  'quotes.remove': '移除引用',
+  'quotes.done': '完成',
+  'quotes.sent': '已发送的注释',
+  'quotes.draft': '待发送的注释',
+  'quotes.upgrade': '请更新此会话所在机器的 Lumi 后端以发送引用。',
   'dock.files': '文件',
   'dock.term': '终端',
   'dock.activity': '活动',
@@ -892,6 +907,21 @@ const ZH: Dict = {
 }
 
 const EN: Dict = {
+  'quotes.turn': 'Reply in turn {n}',
+  'quotes.selected': 'Selected text',
+  'quotes.comment': 'Comment',
+  'quotes.count': 'Annotations ({n})',
+  'quotes.unavailable': 'The original passage has changed or is unavailable',
+  'quotes.editNth': 'Edit quote {n}',
+  'quotes.removeNth': 'Remove quote {n}',
+  'quotes.add': 'Quote',
+  'quotes.edit': 'Edit quote',
+  'quotes.optional': 'Add a comment (optional)…',
+  'quotes.remove': 'Remove quote',
+  'quotes.done': 'Done',
+  'quotes.sent': 'Sent annotations',
+  'quotes.draft': 'Draft annotations',
+  'quotes.upgrade': 'Update the Lumi backend on this machine to send quotes.',
   'dock.files': 'Files',
   'dock.term': 'Terminal',
   'dock.activity': 'Activity',

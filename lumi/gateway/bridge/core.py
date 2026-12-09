@@ -38,6 +38,7 @@ from lumi.agents.core.inbox import LUMI_INJECT_EVENT, Inbox
 from lumi.agents.core.meta_message import (
     CTX_DIGEST_KEY,
     declared_file_paths,
+    declared_items,
     extract_text_content,
     extract_thinking_content,
     history_message_ids,
@@ -78,6 +79,7 @@ from lumi.agents.tools.providers.mcp import (
 )
 from lumi.gateway.bridge.approval import enrich_tool_approval
 from lumi.gateway.bridge.folders import REMINDED_KEY, FolderManager
+from lumi.gateway.reply_quotes import parse_quotes, quote_prefix
 from lumi.models import provider_store
 from lumi.sessions import session_model
 from lumi.sessions.history import HistoryReader, can_fork_message, message_checkpoint
@@ -525,6 +527,7 @@ class AgentBridge:
         message_meta: dict | None = None,
         attachments: list[str] | None = None,
         message_id: str = "",
+        quotes: list | None = None,
     ) -> AsyncGenerator[BridgeEvent, None]:
         """发送消息并 yield 事件流
 
@@ -568,6 +571,7 @@ class AgentBridge:
                 message_meta,
                 (attachments or []) + image_paths,
                 message_id=message_id,
+                quotes=await self.resolve_reply_quotes(quotes) if quotes else None,
             )
             if message_id:
                 yield BridgeEvent(
@@ -586,6 +590,7 @@ class AgentBridge:
         attachments: list[str] | None = None,
         message_id: str = "",
         message_meta: dict | None = None,
+        quotes: list | None = None,
     ) -> str:
         """运行中插话：按普通用户消息构造（回放 / 时间旅行同常规消息）后放进收件箱，
         由图在下一个工具边界注入当前轮。message_id 由调用方预生成——注入事件可能先于
@@ -599,6 +604,7 @@ class AgentBridge:
             message_meta,
             (attachments or []) + image_paths,
             message_id=message_id,
+            quotes=await self.resolve_reply_quotes(quotes) if quotes else None,
         )
         self._inbox.put(msg)
         return msg.id
@@ -715,6 +721,19 @@ class AgentBridge:
         finally:
             self._inbox.open = False
 
+    async def resolve_reply_quotes(self, raw: list) -> list[dict]:
+        quotes = parse_quotes(raw)
+        missing = {
+            q["source"]["messageId"] for q in quotes if not q["source"].get("turn")
+        }
+        if missing and self.graph is not None:
+            sources = await self.history_reader.reply_sources(
+                self.graph, self.current_thread_id, missing
+            )
+            for q in quotes:
+                q["source"].update(sources.get(q["source"]["messageId"], {}))
+        return quotes
+
     @staticmethod
     def _build_user_message(
         content: str | list,
@@ -722,6 +741,7 @@ class AgentBridge:
         paths: list[str],
         *,
         message_id: str = "",
+        quotes: list | None = None,
     ) -> HumanMessage:
         """构造真实用户消息：显示声明（lumi.items）+ 附件标签块注入。
 
@@ -740,7 +760,10 @@ class AgentBridge:
         items = meta.get("items")
         if items is None:
             text = extract_text_content(content).strip()
-            items = [{"text": text}] if text else []
+            if quotes:
+                items = [{"text": text, "quotes": quotes}]
+            else:
+                items = [{"text": text}] if text else []
         # 已声明 files 的 items 原样保留：重发路径传入的 paths 正是从该声明派生的，
         # 再挂一次会给合并轮多出一条重复的附件条目（构造对重发幂等）
         if paths and not any(it.get("files") for it in items):
@@ -758,6 +781,8 @@ class AgentBridge:
             additional_kwargs={LUMI_META_KEY: meta},
             id=message_id or str(uuid4()),
         )
+        if annotations := [q for item in items for q in item.get("quotes", [])]:
+            msg = inject_text_into_message(msg, quote_prefix(annotations))
         if paths:
             tags = "\n".join(
                 f"<{ATTACHED_FILE_TAG}>{p}</{ATTACHED_FILE_TAG}>" for p in paths
@@ -1116,7 +1141,12 @@ class AgentBridge:
         send」两步会留出竞态窗口，中间任何失败都让编辑文本连同被删历史一起丢失。
         """
         original, snapshot = await self._rewind_or_raise(message_id)
-        msg = self._build_user_message(content, None, declared_file_paths(original))
+        quotes = [
+            q for item in declared_items(original) or [] for q in item.get("quotes", [])
+        ]
+        msg = self._build_user_message(
+            content, None, declared_file_paths(original), quotes=quotes
+        )
         async for event in self._stream_user_turn(msg, tool_mode, snapshot=snapshot):
             yield event
 

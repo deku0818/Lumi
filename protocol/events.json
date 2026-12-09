@@ -2,7 +2,7 @@
   "$comment": "Lumi 前端(desktop / 未来 TS TUI) 与后端的 Gateway JSON-RPC 协议契约。语言中立的单一事实来源：TS 端 import 本文件 derive 静态类型，Python 后端用契约测试(tests/gateway/test_protocol_contract.py)锁住一致性。payload 字段中 '?' 后缀表示可选。新增/改名事件或方法时，只改这里，两端的类型与测试随之收敛。",
   "version": 2,
   "events": {
-    "gateway.ready": { "payload": { "version": "string", "protocol": "number", "model": "string", "workspace": "string", "workspace_bound": "boolean", "running": "boolean", "run_started_at": "number|null" }, "note": "连接握手，由 ws 端点直接发出；workspace 未绑定(workspace_bound=false)时仍给出进程 cwd 兜底值，仅供展示，不代表已绑定项目。running/run_started_at（epoch 毫秒）为续接时的活跃轮状态，供前端恢复运行态与本轮计时。model 仅供展示（握手时连接尚未绑定 thread，它是新会话默认而非某个会话的模型）——会话模型由 switch_session / new_session 下发" },
+    "gateway.ready": { "payload": { "version": "string", "protocol": "number", "reply_quotes?": "boolean", "model": "string", "workspace": "string", "workspace_bound": "boolean", "running": "boolean", "run_started_at": "number|null" }, "note": "连接握手，由 ws 端点直接发出；workspace 未绑定(workspace_bound=false)时仍给出进程 cwd 兜底值，仅供展示，不代表已绑定项目。running/run_started_at（epoch 毫秒）为续接时的活跃轮状态，供前端恢复运行态与本轮计时。model 仅供展示（握手时连接尚未绑定 thread，它是新会话默认而非某个会话的模型）——会话模型由 switch_session / new_session 下发" },
     "turn.start": { "payload": { "message_id": "string", "files?": "string[]" }, "note": "轮开始，前端据此恢复运行态与停止按钮。真实用户轮（send_message / regenerate / edit_resend / 技能命令）携带用户消息的落库 id，供乐观气泡上锚、时间旅行与模型固化；后台通知自动续答的 message_id 为空，不上锚、不固化模型。系统命令（/compact 等）不发此事件" },
     "message.start": { "payload": {} },
     "message.delta": { "payload": { "text": "string", "usage?": "Usage" } },
@@ -38,7 +38,8 @@
   },
   "events_note": "任意事件 payload 都可能附带 parent_run_id（非空时表示属于某个子代理）",
   "methods": {
-    "send_message": { "params": ["content", "tool_mode?", "files?", "message_id?"], "streaming": true, "note": "files 为文件附件路径数组：后端统一拼 <attached-file> 标签块给模型 + 写进显示声明 items 的 files，前端不再拼标签。本轮用户消息 id 由开轮的 turn.start 事件下发，不走 result。轮进行中调用即运行中插话：不开流，立即应答 {queued: true, message_id}，消息进收件箱等 message.injected；message_id 由客户端预生成（注入事件可能先于应答到达）。上传期间原轮已结束时，带 message_id 的发送先发 message.injected，再以同一 id 发 turn.start 开新轮" },
+    "resolve_reply_quotes": { "params": ["quotes"], "note": "为引用补齐分页历史中的来源轮次" },
+    "send_message": { "params": ["content", "tool_mode?", "files?", "message_id?", "quotes?"], "streaming": true, "note": "可选 quotes 随用户消息写入 lumi.items[].quotes；引用 XML 由后端生成，messageId 和 bodyOffsets 仅用于界面定位。files 为文件附件路径数组：后端统一拼 <attached-file> 标签块给模型 + 写进显示声明 items 的 files，前端不再拼标签。本轮用户消息 id 由开轮的 turn.start 事件下发，不走 result。轮进行中调用即运行中插话：不开流，立即应答 {queued: true, message_id}，消息进收件箱等 message.injected；message_id 由客户端预生成（注入事件可能先于应答到达）。上传期间原轮已结束时，带 message_id 的发送先发 message.injected，再以同一 id 发 turn.start 开新轮" },
     "regenerate": { "params": ["message_id", "tool_mode?"], "streaming": true, "note": "时间旅行重答：删除目标用户消息及其后全部历史（todos 一并清空），重建原消息（剥旧注入前缀，附件按显示声明重挂）重走一轮；事件流同 send_message。message_id 入参来自 load_history user item 或上一次 turn.start" },
     "edit_resend": { "params": ["message_id", "content", "tool_mode?"], "streaming": true, "note": "编辑重发（原子）：删除目标用户消息及其后全部历史（todos 一并清空），以编辑后 content + 原消息附件重走一轮；截断与重发共处一轮不留竞态窗口。事件流同 send_message" },
     "resume": { "params": ["approval_id", "value"], "result": ["resolved"], "note": "在途审批应答（非流式控制 RPC）：唤醒挂起的审批/提问 Future；value 形状 = 审批 {decision, message?, set_tool_mode?} / 逐个审批 {decisions: ('approve'|'reject')[] 与 tool_calls 同序, message?} 或 clarify 答案字符串/__ask_cancelled__" },
