@@ -120,14 +120,33 @@ async def test_unknown_poll_error_surfaces_feishu_description(feishu):
     assert not register._flows
 
 
-async def test_lark_tenant_is_rejected_instead_of_polling_forever(feishu):
+@pytest.mark.parametrize("answer", [{"error": "authorization_pending"}, GRANTED])
+async def test_lark_tenant_is_rejected(feishu, answer):
     polls, _ = feishu
-    polls.append(
-        {"error": "authorization_pending", "user_info": {"tenant_brand": "lark"}}
-    )
+    polls.append({**answer, "user_info": {"tenant_brand": "lark"}})
     started = await register.start()
     with pytest.raises(ValueError, match="Lark"):
         await register.finish(started["auth_id"])
+
+
+async def test_qr_expiry_is_disarmed_before_optional_name_lookup(feishu, monkeypatch):
+    polls, _ = feishu
+    polls.append(GRANTED)
+    started = await register.start()
+    auth_id = started["auth_id"]
+    expiry = register._flows[auth_id].expiry
+
+    def unavailable_name(app_id, app_secret):
+        assert expiry.cancelled()
+        return ""
+
+    monkeypatch.setattr(register, "_bot_name", unavailable_name)
+    assert await register.finish(auth_id) == {
+        "status": "ok",
+        "app_id": GRANTED["client_id"],
+        "app_secret": GRANTED["client_secret"],
+        "name": "",
+    }
 
 
 async def test_cancel_answers_the_pending_finish(feishu, monkeypatch):

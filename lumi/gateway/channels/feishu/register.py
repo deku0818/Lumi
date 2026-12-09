@@ -112,42 +112,36 @@ def _bot_name(app_id: str, app_secret: str) -> str:
     return bot_info(client).get("app_name") or ""
 
 
-async def _poll(pending: _Pending, remaining: float) -> dict:
+async def _poll(client: httpx.AsyncClient, pending: _Pending) -> dict:
     interval = pending.interval
-    async with asyncio.timeout(remaining), httpx.AsyncClient(timeout=30) as client:
-        while True:
-            try:
-                data = await _post(
-                    client, action="poll", device_code=pending.device_code
-                )
-            except _Unreachable:
-                # 二维码有效期长达一小时，中途断一下网不该作废用户已经扫过的码
-                data = {"error": "slow_down"}
-            app_id, app_secret = data.get("client_id"), data.get("client_secret")
-            if app_id and app_secret:
-                break
-            if (data.get("user_info") or {}).get("tenant_brand") == "lark":
-                raise ValueError("暂不支持 Lark 国际版租户扫码接入")
-            error = data.get("error")
-            if error == "access_denied":
-                return {"status": "denied"}
-            if error == "expired_token":
-                return {"status": "expired"}
-            if error == "slow_down":
-                interval += _BACKOFF
-            elif error != "authorization_pending":
-                raise ValueError(
-                    data.get("error_description") or "飞书接入失败，请重试"
-                )
-            await asyncio.sleep(interval)
-    return {
-        "status": "ok",
-        "app_id": app_id,
-        "app_secret": app_secret,
-        "name": await asyncio.to_thread(_bot_name, app_id, app_secret),
-    }
+    while True:
+        try:
+            data = await _post(client, action="poll", device_code=pending.device_code)
+        except _Unreachable:
+            # 二维码有效期长达一小时，中途断一下网不该作废用户已经扫过的码
+            data = {"error": "slow_down"}
+        if (data.get("user_info") or {}).get("tenant_brand") == "lark":
+            raise ValueError("暂不支持 Lark 国际版租户扫码接入")
+        app_id, app_secret = data.get("client_id"), data.get("client_secret")
+        if app_id and app_secret:
+            return {"status": "ok", "app_id": app_id, "app_secret": app_secret}
+        error = data.get("error")
+        if error == "access_denied":
+            return {"status": "denied"}
+        if error == "expired_token":
+            return {"status": "expired"}
+        if error == "slow_down":
+            interval += _BACKOFF
+        elif error != "authorization_pending":
+            raise ValueError(data.get("error_description") or "飞书接入失败，请重试")
+        await asyncio.sleep(interval)
 
 
 async def finish(auth_id: str) -> dict:
     """等用户在飞书里确认，回传应用凭证与名称。"""
-    return await _flows.wait(auth_id, _poll)
+    async with httpx.AsyncClient(timeout=30) as client:
+        result = await _flows.wait(auth_id, lambda pending, _: _poll(client, pending))
+    if result["status"] != "ok":
+        return result
+    name = await asyncio.to_thread(_bot_name, result["app_id"], result["app_secret"])
+    return {**result, "name": name}
