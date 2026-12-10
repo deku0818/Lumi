@@ -210,7 +210,7 @@ export default function App() {
   const [sidebarOpen, toggleSidebar] = usePersistedFlag('lumi-sidebar-open', true)
   // 统一右栏（执行记录/后台任务模块）开合：chat 与 cronjob 视图共用一份状态与宽度，
   // 收起在哪个视图都保持收起——对用户而言它是同一个部件
-  const [railEnabled, toggleRail] = usePersistedFlag('lumi-rail-open', false)
+  const [railEnabled, setRailEnabled] = useState(false)
   const railW = useResizableWidth('lumi-workspace-width', 660, WORKSPACE_SNAP_WIDTH)
   const dock = useToolDock()
   const railOpen = railEnabled && dock.layout.root !== null
@@ -218,9 +218,9 @@ export default function App() {
   const revealTool = useCallback(
     (tool: Tool) => {
       reveal(tool)
-      if (!railEnabled) toggleRail()
+      setRailEnabled(true)
     },
-    [reveal, railEnabled, toggleRail],
+    [reveal],
   )
   const [view, setView] = useState<'chat' | 'newchat' | 'projects' | 'project' | 'scheduled' | 'cronjob'>('newchat')
   useEffect(() => { setDockFocus(null) }, [active, view, setDockFocus])
@@ -2346,7 +2346,7 @@ export default function App() {
                   variant="ghost"
                   title={t(railOpen ? 'rail.collapse' : 'rail.expand')}
                   aria-label={t(railOpen ? 'rail.collapse' : 'rail.expand')}
-                  onClick={() => dock.layout.root ? toggleRail() : revealTool('files')}
+                  onClick={() => dock.layout.root ? setRailEnabled(!railOpen) : revealTool('files')}
                 >
                   <PanelRight />
                 </Button>
@@ -2358,7 +2358,7 @@ export default function App() {
       </main>
       {showRail && (
         <WorkspaceWindow {...railW} open={railOpen} fullscreen={dockFullscreen}
-          onCollapse={toggleRail} onFullscreen={() => setDockFocus('workspace')}>
+          onCollapse={() => setRailEnabled(false)} onFullscreen={() => setDockFocus('workspace')}>
           <ToolDock dock={dock} open={railOpen} activityCount={railCount}>
             {{
               files: (
