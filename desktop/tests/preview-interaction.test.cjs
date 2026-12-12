@@ -98,7 +98,8 @@ async function browserFixture() {
   })
   const entry = path.join(directory, 'index.html'), css = await fs.readFile(path.join(directory, 'css/lumi.css'), 'utf8')
   await fs.writeFile(entry, `<meta charset="utf-8"><style>${css}</style><div id="root"></div>`)
-  const win = new BrowserWindow({ width: 1000, height: 700, show: false, webPreferences: { contextIsolation: true, sandbox: true } })
+  // Xvfb still needs a visible window for Chromium to deliver resize observations during a drag.
+  const win = new BrowserWindow({ width: 1000, height: 700, webPreferences: { contextIsolation: true, sandbox: true } })
   const run = async code => {
     try {
       return await win.webContents.executeJavaScript(code)
@@ -242,7 +243,7 @@ async function browserFixture() {
   await input({ type: 'mouseMoved', x: start.x + 100, y: start.y, button: 'left', buttons: 1 })
   await pause(80)
   await input({ type: 'mouseReleased', x: start.x + 100, y: start.y, button: 'left', clickCount: 1 })
-  await pause(250)
+  await wait(`document.querySelector('button[title="dock.tree"]')?.ariaPressed === 'false'`)
   await run(`document.querySelector('button[title="dock.tree"]').click()`)
   await wait('!!document.querySelector(".tree-overlay .project-file-filter")')
   await typeFilter('paper')
@@ -346,8 +347,10 @@ if (process.versions.electron) {
     const directory = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'lumi-preview-interaction-'))
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
     try {
-      const { stdout } = await require('node:util').promisify(require('node:child_process').execFile)(require('electron'), [__filename, directory], { env, timeout: 25000, maxBuffer: 1024 * 1024 })
-      const { splitEmpty, hidden, during, drag, images } = JSON.parse(stdout.split('\n').find(line => line.startsWith(RESULT)).slice(RESULT.length))
+      const { stdout, stderr } = await require('node:util').promisify(require('node:child_process').execFile)(require('electron'), [__filename, directory], { env, timeout: 25000, maxBuffer: 1024 * 1024 })
+      const result = stdout.split('\n').find(line => line.startsWith(RESULT))
+      assert.ok(result, 'Electron exited before reporting the preview checks.\n' + stderr)
+      const { splitEmpty, hidden, during, drag, images } = JSON.parse(result.slice(RESULT.length))
       assert.equal(splitEmpty, true, 'The empty preview must reserve its reading area alongside the tree')
       assert.equal(hidden, true, 'The active document must inherit the closed window visibility')
       assert.equal(during, true, 'The parent must own drag events over iframe content')
