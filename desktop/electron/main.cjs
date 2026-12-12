@@ -25,7 +25,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'lumi-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } },
 ])
 
-// img/pdf/html 走 src 加载需正确 content-type；文本类不走本协议（见 lumi:read-text）。
+// img/pdf/html 走 src 加载需正确 content-type；文本类不走本协议（见 lumi:read-preview-bytes）。
 const PREVIEW_MIME = {
   '.pdf': 'application/pdf', '.html': 'text/html', '.htm': 'text/html',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
@@ -426,11 +426,12 @@ ipcMain.handle('lumi:path-exists', async (_event, path, options) => {
 // 跨源白名单里，fetch 恒被 CORS 拦；也不能给协议开 corsEnabled——沙箱 HTML 预览正靠这道
 // 拦截读不到本地文件（preload 只注入主 frame，iframe 拿不到本接口）。
 const TEXT_PREVIEW_BYTES = 500_000
-ipcMain.handle('lumi:read-text', async (_e, p) => {
+ipcMain.handle('lumi:read-preview-bytes', async (_e, p, limit) => {
+  const length = Math.min(limit, TEXT_PREVIEW_BYTES)
   const fh = await fs.promises.open(String(p), 'r')
   try {
-    const { buffer, bytesRead } = await fh.read(Buffer.alloc(TEXT_PREVIEW_BYTES), 0, TEXT_PREVIEW_BYTES, 0)
-    return buffer.toString('utf8', 0, bytesRead)
+    const { buffer, bytesRead } = await fh.read(Buffer.alloc(length), 0, length, 0)
+    return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + bytesRead)
   } finally {
     await fh.close()
   }

@@ -2,8 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createRemoteFileHandler } = require('../electron/remote-files.cjs')
 
-function fixture() {
-  const data = Buffer.from('abcdefghi')
+function fixture(data = Buffer.from('abcdefghi')) {
   const operations = []
   const config = { id: 'remote' }
   const handler = createRemoteFileHandler({ request: async (machine, operation) => {
@@ -62,5 +61,30 @@ test('SSH preview limits preserve 413 and recognize only the legacy limit error'
       throw Object.assign(Error(message), { status })
     } }, () => ({}))
     assert.equal((await handler(new Request('lumi-remote://file/remote/large.pdf', { method: 'HEAD' }))).status, expected)
+  }
+})
+
+test('remote text detection handles empty files, byte boundaries and BOM encodings', async () => {
+  const { loadRenderer } = require('./renderer-module.cjs')
+  const url = 'lumi-remote://file/remote/settings'
+  const prefix = 'a'.repeat(4095)
+  for (const [bytes, expected, reads] of [
+    [Buffer.alloc(0), '', 0],
+    [Buffer.from('3.12\n'), '3.12\n', 1],
+    [Buffer.from(prefix + '好'), prefix + '好', 2],
+    [Buffer.from('\ufeff版本 3.12', 'utf16le'), '版本 3.12', 1],
+    [Buffer.from('\ufeff版本 3.12', 'utf16le').swap16(), '版本 3.12', 1],
+    [Buffer.from([0xff, 0x80]), null, 1],
+    [Buffer.concat([Buffer.from(prefix), Buffer.from([0xe4])]), null, 1],
+    [Buffer.from(prefix + 'A\0'), null, 2],
+    [Buffer.alloc(8000), null, 1],
+  ]) {
+    const { handler, operations } = fixture(bytes)
+    const { readPreviewText } = loadRenderer('src/lib/previewText.ts', {
+      TextDecoder, fetch: (url, init) => handler(new Request(url, init)),
+    })
+    const text = await readPreviewText(url, undefined, bytes.length, true, new AbortController().signal)
+    assert.equal(text, expected)
+    assert.equal(operations.filter(operation => operation.op === 'file_read').length, reads)
   }
 })

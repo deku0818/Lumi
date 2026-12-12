@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { NotePreview } from './NotePreview'
-import { TextDocument, useFileText } from './FileSource'
+import { readPreviewText } from '../lib/previewText'
+import { TextDocument } from './FileSource'
 import {
   File,
   FileText,
@@ -117,7 +118,7 @@ const typeText = (f: Artifact) => (ext(f) || f.kind || 'file').toUpperCase()
 
 // 文本类扩展名：这些按文本读出、在面板里直接展示（见 TextPreview）
 const TEXT_EXT = new Set(
-  'txt csv tsv json jsonl log xml yaml yml ini toml env py ts tsx js jsx mjs cjs css scss sass sh bash zsh rs go java kt c h cpp hpp cc rb php swift sql r lua pl conf cfg gitignore dockerfile makefile'.split(' '),
+  'txt csv tsv json jsonl log xml yaml yml ini toml env py ts tsx js jsx mjs cjs css scss sass sh bash zsh rs go java kt c h cpp hpp cc rb php swift sql r lua pl conf cfg gitignore dockerignore dockerfile makefile'.split(' '),
 )
 
 // 超过此大小不内嵌预览（用元数据 size 判定，不读文件）→ 显示提示 + 用系统应用打开
@@ -126,7 +127,7 @@ const MAX_PREVIEW_BYTES = 50 * 1024 * 1024
 // 经后端 officecli 转 HTML 内嵌预览的 Office 格式（旧版 .doc/.xls/.ppt 不支持，走兜底）
 const OFFICE_EXT = new Set(['docx', 'xlsx', 'pptx'])
 
-type PreviewKind = 'image' | 'pdf' | 'html' | 'markdown' | 'text' | 'office' | 'none'
+type PreviewKind = 'image' | 'pdf' | 'html' | 'markdown' | 'text' | 'office' | 'unknown' | 'none'
 function previewKind(f: Artifact): PreviewKind {
   const e = ext(f)
   if (f.kind === 'image' || (!f.kind && IMAGE_EXT.test(f.path))) return 'image'
@@ -135,8 +136,7 @@ function previewKind(f: Artifact): PreviewKind {
   if (e === 'md' || e === 'markdown') return 'markdown'
   if (f.kind === 'text' || TEXT_EXT.has(e)) return 'text'
   if (OFFICE_EXT.has(e)) return 'office'
-  // 视频/音频/旧版 Office/未知类型走兜底（用系统应用打开）
-  return 'none'
+  return !f.kind || f.kind === 'file' ? 'unknown' : 'none'
 }
 
 // ── 聊天流里的文件卡片：点卡片进预览，右侧按钮 Show in Folder ──
@@ -181,14 +181,14 @@ type PreviewContentProps = {
 
 type FileInspection = { size?: number } | 'missing' | 'failed' | 'tooLarge'
 
-async function inspectPreviewFile(file: Artifact, remote?: boolean, gw?: Gateway): Promise<FileInspection> {
+async function statPreviewFile(file: Artifact, remote: boolean | undefined, gw: Gateway | undefined, signal: AbortSignal): Promise<FileInspection> {
   if (!remote) {
     const info = await window.lumi.pathExists(file.path, { includeSize: true })
     if (!info) return 'missing'
     return info === true ? {} : info
   }
   if (!gw) return 'failed'
-  const response = await fetch(gw.fileUrl(file.path), { method: 'HEAD' })
+  const response = await fetch(gw.fileUrl(file.path), { method: 'HEAD', signal })
   if (response.status === 404) return 'missing'
   if (response.status === 413) return 'tooLarge'
   if (!response.ok) return 'failed'
@@ -200,14 +200,14 @@ export function PreviewContent({ file, gw, remote, sourceTools, controls }: Prev
   const [inspected, setInspected] = useState<FileInspection>()
   const [nonce, setNonce] = useState(0)
   useEffect(() => {
-    let alive = true
+    const request = new AbortController()
     if (!file.location) setInspected(undefined)
-    inspectPreviewFile(file, remote, gw)
+    statPreviewFile(file, remote, gw, request.signal)
       .then(
-        result => { if (alive) setInspected(result) },
-        () => { if (alive) setInspected('failed') },
+        result => { if (!request.signal.aborted) setInspected(result) },
+        () => { if (!request.signal.aborted) setInspected('failed') },
       )
-    return () => { alive = false }
+    return () => request.abort()
   }, [file, nonce, remote, gw])
 
   const checked = typeof inspected === 'object' ? { ...file, ...inspected } : undefined
@@ -270,26 +270,10 @@ function PreviewBody({ file, gw, remote, sourceTools, controls, errorView }: Pre
   if (kind === 'pdf')
     return <FramePreview url={url} title={file.name || file.path} remote={remote} pdf />
   // html 可能带脚本 → 走 blob 通道（远程）隔离文件访问，见 FramePreview
-  if (sourceTools && (kind === 'text' || kind === 'markdown' || kind === 'html')) {
-    return (
-      <TextDocument
-        location={file.location}
-        errorView={errorView}
-        controls={controls}
-        url={url}
-        localPath={remote ? undefined : file.path}
-        extension={ext(file)}
-        rich={kind === 'text' ? undefined : kind}
-        size={file.size}
-        html={kind === 'html' ? <FramePreview url={url} title={file.name || file.path} remote={remote} /> : undefined}
-      />
-    )
-  }
-  if (kind === 'html')
+  if (kind === 'html' && !sourceTools)
     return <FramePreview url={url} title={file.name || file.path} remote={remote} />
-  if (kind === 'markdown' || kind === 'text')
-    return <TextPreview errorView={errorView} url={url} localPath={remote ? undefined : file.path} markdown={kind === 'markdown'} />
-  // none：无法内嵌（视频/音频/旧版 Office/未知类型）→ 兜底用系统应用打开
+  if (kind !== 'none')
+    return <TextPreview key={url} file={file} kind={kind} url={url} remote={remote} sourceTools={sourceTools} controls={controls} errorView={errorView} />
   return <NoPreview file={file} remote={remote} message={t('files.noPreview')} />
 }
 
@@ -446,13 +430,41 @@ function NoPreview({
   )
 }
 
-function TextPreview({ url, localPath, markdown, errorView }: { url: string; localPath?: string; markdown: boolean; errorView: JSX.Element }) {
-  const result = useFileText(url, localPath)
-  const text = result?.text
-  if (result?.error) return errorView
-  if (text == null) return <div className="p-6 text-sm text-muted-foreground">…</div>
-  if (markdown) return <NotePreview text={text} />
-  return (
-    <pre className="h-full min-h-0 m-0 p-5 text-xs leading-relaxed font-mono whitespace-pre overflow-auto selectable">{text}</pre>
-  )
+function TextPreview({ file, kind, url, remote, sourceTools, controls, errorView }: PreviewContentProps & {
+  kind: 'text' | 'markdown' | 'html' | 'unknown'
+  url: string
+  errorView: JSX.Element
+}) {
+  const { t } = useI18n()
+  const localPath = remote ? undefined : file.path
+  const detect = kind === 'unknown'
+  const [loaded, setLoaded] = useState<{ text: string } | 'binary' | 'failed'>()
+  useEffect(() => {
+    const request = new AbortController()
+    setLoaded(undefined)
+    readPreviewText(url, localPath, file.size, detect, request.signal).then(
+      text => { if (!request.signal.aborted) setLoaded(text === null ? 'binary' : { text }) },
+      () => { if (!request.signal.aborted) setLoaded('failed') },
+    )
+    return () => request.abort()
+  }, [url, localPath, file.size, detect])
+
+  if (loaded === 'binary') return <NoPreview file={file} remote={remote} message={t('files.noPreview')} />
+  const text = typeof loaded === 'object' ? loaded.text : undefined
+  if (sourceTools) {
+    return <TextDocument
+      text={text}
+      location={file.location}
+      errorView={loaded === 'failed' && errorView}
+      controls={controls}
+      extension={ext(file)}
+      rich={kind === 'markdown' || kind === 'html' ? kind : undefined}
+      size={file.size}
+      html={kind === 'html' && <FramePreview url={url} title={file.name || file.path} remote={remote} />}
+    />
+  }
+  if (loaded === 'failed') return errorView
+  if (text === undefined) return <div className="p-6 text-sm text-muted-foreground">…</div>
+  if (kind === 'markdown') return <NotePreview text={text} />
+  return <pre className="h-full min-h-0 m-0 p-5 text-xs leading-relaxed font-mono whitespace-pre overflow-auto selectable">{text}</pre>
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import hljs from 'highlight.js/lib/core'
 import xml from 'highlight.js/lib/languages/xml'
@@ -13,6 +13,7 @@ import { useI18n } from '../i18n'
 import { CopyButton } from './chat/MessageActions'
 import type { SourceLocation } from '../lib/previewState'
 import { NotePreview } from './NotePreview'
+import { TEXT_PREVIEW_BYTES } from '../lib/previewText'
 
 const highlighter = hljs.newInstance()
 for (const [name, syntax] of Object.entries({ xml, css, typescript: ts, markdown: md, python, bash, json }))
@@ -21,31 +22,6 @@ highlighter.registerAliases('htm', { languageName: 'xml' })
 highlighter.registerAliases(['js', 'jsx'], { languageName: 'typescript' })
 
 const centerLine = { block: 'center', inline: 'nearest', container: 'nearest' } as const
-const limit = 500_000
-async function read(url: string, localPath?: string) {
-  if (localPath) return window.lumi.readText(localPath)
-  const response = await fetch(url, { headers: { Range: 'bytes=0-' + (limit - 1) } })
-  if (!response.ok) throw new Error('HTTP ' + response.status)
-  return (await response.text()).slice(0, limit)
-}
-export function useFileText(url: string, localPath?: string) {
-  const [state, setState] = useState<{ url: string; text: string | null; error: boolean } | null>(null)
-  useEffect(() => {
-    let alive = true
-    read(url, localPath).then(
-      (text) => {
-        if (alive) setState({ url, text, error: false })
-      },
-      () => {
-        if (alive) setState({ url, text: null, error: true })
-      },
-    )
-    return () => {
-      alive = false
-    }
-  }, [url, localPath])
-  return state?.url === url ? state : null
-}
 // A multi-line syntax token must retain its highlighting on either side of a line number.
 function highlightedLines(text: string, language: string) {
   const markup = highlighter.highlight(text, { language }).value,
@@ -110,8 +86,7 @@ export function FileViewModes({ preview, onChange }: { preview: boolean; onChang
 export function TextDocument({
   location,
   errorView,
-  url,
-  localPath,
+  text,
   extension,
   rich,
   size,
@@ -121,8 +96,7 @@ export function TextDocument({
   location?: SourceLocation
   errorView: React.ReactNode
   controls?: HTMLElement | null
-  url: string
-  localPath?: string
+  text?: string
   extension: string
   rich?: 'markdown' | 'html'
   size?: number
@@ -134,7 +108,6 @@ export function TextDocument({
   useLayoutEffect(() => {
     if (location) setPreview(false)
   }, [location])
-  const loaded = useFileText(url, localPath)
   return (
     <div className="text-document">
       {controls &&
@@ -146,14 +119,14 @@ export function TextDocument({
                 <WrapText size={14} />
               </button>
             )}
-            {loaded?.text != null ? (
-              <CopyButton text={loaded.text} />
+            {text !== undefined ? (
+              <CopyButton text={text} />
             ) : (
               <button disabled title={t('common.copy')}>
                 <Copy size={14} />
               </button>
             )}
-            {size != null && size > limit && (!preview || rich === 'markdown') && (
+            {size != null && size > TEXT_PREVIEW_BYTES && (!preview || rich === 'markdown') && (
               <small>{t('dock.truncated')}</small>
             )}
           </div>,
@@ -162,14 +135,14 @@ export function TextDocument({
       <div className="text-document-body">
         {preview && rich === 'html' ? (
           html
-        ) : loaded?.error ? (
+        ) : errorView ? (
           errorView
-        ) : loaded?.text == null ? (
+        ) : text === undefined ? (
           <p>…</p>
         ) : preview && rich === 'markdown' ? (
-          <NotePreview text={loaded.text} />
+          <NotePreview text={text} />
         ) : (
-          <FileSource location={location} text={loaded.text} extension={extension} wrap={wrap} />
+          <FileSource location={location} text={text} extension={extension} wrap={wrap} />
         )}
       </div>
     </div>

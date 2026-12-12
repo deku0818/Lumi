@@ -10,7 +10,7 @@ function createRemoteFileHandler(manager, configFor) {
       const info = await manager.request(config, { op: 'file_stat', path: filename })
       let start = 0, end = info.size - 1, status = 200
       const range = request.headers.get('range')
-      if (range) {
+      if (range && info.size > 0) {
         const match = /^bytes=(\d*)-(\d*)$/.exec(range)
         if (!match || (!match[1] && !match[2])) return new Response(null, { status: 416 })
         if (!match[1]) start = Math.max(0, info.size - Number(match[2]))

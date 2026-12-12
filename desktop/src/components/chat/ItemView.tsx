@@ -93,7 +93,7 @@ export function StatusIndicator({
 
   return (
     <div className="mt-2">
-      <div className="flex items-center gap-2.5 text-muted-foreground text-sm">
+      <div className="chat-narration flex items-center gap-2.5 text-muted-foreground">
         <span aria-hidden="true" className={`lumi-orb${variant === 'orbit' ? ' lumi-orbit' : ''} ${failed ? 'lumi-orb-error' : waiting ? 'lumi-orb-wait' : ''}`}>
           {variant === 'orbit' && <><i className="lumi-orbit-particle" /><i className="lumi-orbit-particle lumi-orbit-particle-inner" /></>}
         </span>
@@ -152,7 +152,7 @@ export const ItemView = memo(function ItemView({
   }
   if (item.kind === 'assistant') {
     return (
-      <div className="md md-serif">
+      <div className="md md-reply">
         <Markdown
           workspaceDir={workspaceDir}
           onFileLink={onOpenFile ? openFileLink : undefined}

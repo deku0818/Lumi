@@ -398,7 +398,8 @@ pre {
   border: 1px solid transparent;
   border-radius: 7px;
   color: var(--color-muted);
-  font-size: 11.5px;
+  font-size: 14px;
+  line-height: 20px;
 }
 .preview-tab-selected {
   background: color-mix(in srgb, var(--color-ink) 5%, transparent);
@@ -408,8 +409,8 @@ pre {
 .preview-tab > [role="tab"] {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 3px 5px 8px;
+  gap: 5px;
+  padding: 2px 2px 2px 6px;
   max-width: 160px;
   min-width: 0;
   white-space: nowrap;
@@ -421,7 +422,7 @@ pre {
 .preview-tab-close {
   width: 22px;
   height: 22px;
-  margin-right: 3px;
+  margin-right: 2px;
   display: grid;
   place-items: center;
   border-radius: 4px;
@@ -456,7 +457,11 @@ pre {
 .preview-document { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 
 /* Markdown 文件中的只读笔记属性，不作用于聊天正文。 */
-.note-preview{max-width:768px;width:100%;margin:0 auto;padding:24px;font-size:14px;overflow-wrap:anywhere}
+.note-preview{max-width:768px;width:100%;margin:0 auto;padding:24px;font-size:15px;overflow-wrap:anywhere}
+.note-preview .md :is(h1, h2, h3) { font-weight: 600; }
+.note-preview .md h1 { font-size: 26px; }
+.note-preview .md h2 { font-size: 20px; }
+.note-preview .md h3 { font-size: 16px; }
 .note-properties{font-size:12px;line-height:1.7;padding-bottom:18px;margin-bottom:24px;border-bottom:1px solid var(--color-line);font-family:var(--font-sans)}
 .note-properties summary{display:flex;align-items:center;justify-content:space-between;list-style:none;color:var(--color-muted);font-size:11px;cursor:pointer;user-select:none;padding:0 0 9px}
 .note-properties summary::-webkit-details-marker{display:none}
@@ -491,13 +496,6 @@ body.resizing-col iframe { pointer-events: none !important; }
 .serif {
   font-family: ui-serif, Georgia, "Songti SC", "Noto Serif SC", serif;
   letter-spacing: 0.01em;
-}
-
-/* 模型回复正文走衬线（New York = Apple 系统衬线，屏幕优化）。中文回退宋体。
-   只作用于正文——.md code / .md pre code 自带等宽栈，代码与行内代码天然不受影响。 */
-.md-serif {
-  font-family: ui-serif, "New York", Georgia, "Songti SC", "Noto Serif SC", serif;
-  letter-spacing: 0.006em;
 }
 
 /* 滚动条：默认暗、hover 金黄 */
@@ -621,14 +619,16 @@ body.resizing-col iframe { pointer-events: none !important; }
 .md th, .md td { border: 1px solid var(--color-line); padding: 0.3em 0.6em; }
 .md th { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
 
-/* 助手正文增加阅读留白；代码块维持原行高。 */
-.md-serif { line-height: 1.8; }
-.md-serif p { margin: 0.85em 0; }
-.md-serif h1, .md-serif h2, .md-serif h3, .md-serif h4 { margin: 1.2em 0 0.55em; }
-.md-serif ul, .md-serif ol { margin: 0.85em 0; }
-.md-serif li { margin: 0.55em 0; }
-.md-serif :not(pre) > code { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
-.md-serif pre { line-height: 1.6; }
+.md-reply, .chat-narration {
+  font-family: var(--font-fallback);
+  font-size: 15px;
+}
+.chat-narration { line-height: 1.6; }
+.md-reply p { margin: 0.85em 0; }
+.md-reply h1, .md-reply h2, .md-reply h3, .md-reply h4 { margin: 1.2em 0 0.55em; }
+.md-reply ul, .md-reply ol { margin: 0.85em 0; }
+.md-reply li { margin: 0.55em 0; }
+.md-reply :not(pre) > code { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
 
 /* ── 代码块语法高亮（暖砂·高对比；rehype-highlight 输出 hljs-* class）──
    token 色随主题切换（暗为默认、:root.light 覆写），底色/边框沿用上方 .md pre。

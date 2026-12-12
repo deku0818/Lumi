@@ -768,7 +768,7 @@ declare global {
         (path: string): Promise<boolean>
         (path: string, options: { includeSize: true }): Promise<boolean | { size: number }>
       }
-      readText: (path: string) => Promise<string>
+      readPreviewBytes: (path: string, limit: number) => Promise<ArrayBuffer>
       notify?: (payload: { title: string; body?: string; tag?: string }) => Promise<void>
       onNotifyClick?: (cb: (tag: string) => void) => () => void // 返回解绑
       update?: {

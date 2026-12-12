@@ -48,7 +48,7 @@ export const ToolGroup = memo(function ToolGroup({ tools, onOpenAgent, onOpenAct
       <button
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-ink transition"
+        className="chat-narration flex items-center gap-1.5 text-muted-foreground hover:text-ink transition"
       >
         <span className={running ? 'tool-summary-shimmer' : undefined}>{summary}</span>
         {hasError && (

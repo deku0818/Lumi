@@ -33,9 +33,15 @@ async function browserFixture() {
       window.pageState='missing';
       window.lumi={
         pathExists:async path=>path!=='/page.html'||window.pageState!=='missing',
-        readText:async()=>{if(window.pageState==='unreadable')throw Error('EACCES');return Array.from({length:320},(_,i)=>'Interactive HTML '+(i+1)).join('\\n')},
+        readPreviewBytes:async(path,limit)=>{
+          if(path==='/.python-version')return new TextEncoder().encode('3.12').buffer;
+          if(path==='/.DS_Store')return new Uint8Array([0,0,0,1,66,117,100,49]).buffer;
+          if(window.pageState==='unreadable')throw Error('EACCES');
+          return new TextEncoder().encode(Array.from({length:320},(_,i)=>'Interactive HTML '+(i+1)).join('\\n')).slice(0,limit).buffer
+        },
       };
       const files=['page','portrait','wide','square'].map(name=>({path:'/'+name+(name==='page'?'.html':'.svg'),kind:name==='page'?'file':'image'}));
+      const dotfiles=['.python-version','.DS_Store'].map(name=>({name,path:'/'+name,kind:'file'}));
       const searchFiles=['paper.txt','papers/paper2.txt'].map(relative_path=>({name:relative_path.split('/').pop(),path:'/physical-root/'+relative_path,relative_path,kind:'text'}));
       window.indexRevision='v1';
       const firstIndex=new Promise(resolve=>window.finishIndex=resolve);
@@ -48,7 +54,11 @@ async function browserFixture() {
           return {version:window.indexRevision}
         },
         state:'open',
-        listProjectFiles:async path=>({path,dirs:path==='/'?[{name:'docs',path:'/docs'},{name:'papers',path:'/papers'}]:[],files:path==='/'&&window.indexRevision==='v1'?[{name:'draft.txt',path:'/draft.txt'}]:[]}),
+        listProjectFiles:async path=>{
+          if(path!=='/')return {path,dirs:[],files:[]};
+          const files=window.indexRevision==='v1'?[...dotfiles,{name:'draft.txt',path:'/draft.txt'}]:dotfiles;
+          return {path,dirs:[{name:'docs',path:'/docs'},{name:'papers',path:'/papers'}],files}
+        },
         async searchProjectFiles(query,after){
           window.searchCalls.push(query);
           if(query==='paper2'){
@@ -319,6 +329,10 @@ async function browserFixture() {
     await wait(`document.querySelector('.preview-document[aria-hidden=false] img')?.complete && document.querySelector('.preview-document[aria-hidden=false] img').naturalWidth===${naturalWidth}`)
     images.push(await run(`(()=>{const img=document.querySelector('.preview-document[aria-hidden=false] img'),v=document.querySelector('.preview-viewport'),r=img.getBoundingClientRect();return{name:${JSON.stringify(name)},width:r.width,height:r.height,viewportWidth:v.clientWidth,viewportHeight:v.clientHeight}})()`))
   }
+  await run("document.querySelector('.tree-file[title=\"/.python-version\"]').click()")
+  await wait("document.querySelector('.preview-document[aria-hidden=false] .source-line code')?.textContent==='3.12'")
+  await run("document.querySelector('.tree-file[title=\"/.DS_Store\"]').click()")
+  await wait("document.querySelector('.preview-document[aria-hidden=false]').textContent.includes('files.noPreview')")
   console.log(RESULT + JSON.stringify({ splitEmpty, hidden, during, drag, images }))
   win.destroy()
   app.quit()
