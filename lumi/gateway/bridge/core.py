@@ -81,6 +81,11 @@ from lumi.gateway.bridge.approval import enrich_tool_approval
 from lumi.gateway.bridge.folders import REMINDED_KEY, FolderManager
 from lumi.gateway.reply_quotes import parse_quotes, quote_prefix
 from lumi.models import provider_store
+from lumi.models.web_search import (
+    extract_streaming_search_starts,
+    extract_web_searches,
+    format_search_output,
+)
 from lumi.sessions import session_model
 from lumi.sessions.history import HistoryReader, can_fork_message, message_checkpoint
 from lumi.sessions.session_meta import get_goal, load_all, update_meta
@@ -272,6 +277,8 @@ class AgentBridge:
         # 避免逐 delta 全量拷贝；id 供按消息身份防写重。
         self._partial_chunks: list[str] = []
         self._partial_msg_id: str = ""
+        # 按 LLM 调用 run_id 记录流式阶段已发出 tool.start 的服务端搜索 id → 是否已携带 query
+        self._active_web_searches: dict[str, dict[str, bool]] = {}
         # 本会话是否已绑定真实项目目录（initialize 传有效 project_dir 或 set_workspace 成功后置真）。
         # 假时 workspace_dir 仍会退回进程 cwd 兜底可用，但 send_message/run_command 须拒绝——
         # 聊天必须绑定项目，不允许静默落在不可控的进程 cwd 上（见 session.py handle_frame）。
@@ -1447,6 +1454,7 @@ class AgentBridge:
             self._reset_partial_buffer()
             yield BridgeEvent(kind=EventKind.ERROR, error=f"[{err_type}] {e}")
         finally:
+            self._active_web_searches.clear()
             # 本轮结束（正常 / 取消 / 出错都算）→ 注销 drain 登记，别让停机信号
             # 发给早已跑完的运行
             if run_control is not None:
@@ -1511,6 +1519,17 @@ class AgentBridge:
                         usage_metadata=usage,
                         parent_run_id=parent_id,
                     )
+                for ws in extract_streaming_search_starts(chunk):
+                    seen = self._active_web_searches.setdefault(run_id, {})
+                    if ws["id"] not in seen:
+                        seen[ws["id"]] = bool(ws["query"])
+                        yield BridgeEvent(
+                            kind=EventKind.TOOL_START,
+                            name="web_search",
+                            args={"query": ws["query"]} if ws["query"] else {},
+                            tool_call_id=ws["id"],
+                            parent_run_id=parent_id,
+                        )
                 text = extract_text_content(getattr(chunk, "content", ""))
                 if text:
                     if is_main:
@@ -1532,6 +1551,33 @@ class AgentBridge:
 
         elif kind == "on_chat_model_end":
             output = event.get("data", {}).get("output")
+            started_searches = self._active_web_searches.pop(run_id, {})
+            ended_searches = extract_web_searches(output) if output else []
+            completed_ids: set[str] = set()
+            # 流式阶段已开始的服务端搜索先原地收尾（在正文之前）
+            for ws in ended_searches:
+                ws_id = ws["id"]
+                if ws_id in started_searches:
+                    completed_ids.add(ws_id)
+                    body = format_search_output(ws["sources"])
+                    if ws["query"] and not started_searches[ws_id]:
+                        body = f"{ws['query']}\n\n{body}" if body else ws["query"]
+                    yield BridgeEvent(
+                        kind=EventKind.TOOL_COMPLETE,
+                        name="web_search",
+                        output=body,
+                        tool_call_id=ws_id,
+                        parent_run_id=parent_id,
+                    )
+            for ws_id in started_searches:
+                if ws_id not in completed_ids:
+                    yield BridgeEvent(
+                        kind=EventKind.TOOL_COMPLETE,
+                        name="web_search",
+                        output="",
+                        tool_call_id=ws_id,
+                        parent_run_id=parent_id,
+                    )
             # 用量只认主链 CallModel 与子代理：AutoClassify / 工具内 / goal 判官等内部
             # 调用的 usage 会覆盖前端上下文环，造成读数在两次调用间来回跳
             counted = output and (is_main or parent_id)
@@ -1542,6 +1588,36 @@ class AgentBridge:
                 parent_run_id=parent_id,
                 message_id=(getattr(output, "id", "") or "") if is_main else "",
             )
+            # 仅在末尾才返回搜索元数据的模型（如 Gemini grounding_metadata），在正文收口后补发完整工具项
+            for ws in ended_searches:
+                ws_id = ws["id"]
+                if ws_id in started_searches:
+                    continue
+                yield BridgeEvent(
+                    kind=EventKind.TOOL_START,
+                    name="web_search",
+                    args={"query": ws["query"]} if ws["query"] else {},
+                    tool_call_id=ws_id,
+                    parent_run_id=parent_id,
+                )
+                yield BridgeEvent(
+                    kind=EventKind.TOOL_COMPLETE,
+                    name="web_search",
+                    output=format_search_output(ws["sources"]),
+                    tool_call_id=ws_id,
+                    parent_run_id=parent_id,
+                )
+
+        elif kind == "on_chat_model_error":
+            for ws_id in self._active_web_searches.pop(run_id, {}):
+                yield BridgeEvent(
+                    kind=EventKind.TOOL_COMPLETE,
+                    name="web_search",
+                    output="",
+                    tool_call_id=ws_id,
+                    is_error=True,
+                    parent_run_id=parent_id,
+                )
 
         elif kind == "on_tool_start":
             name = event.get("name", "unknown")

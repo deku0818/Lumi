@@ -3,6 +3,7 @@ import { Check, ChevronDown } from 'lucide-react'
 import type { ActiveModel, ProviderProfile } from '../types'
 import { useI18n } from '../i18n'
 import { MachineMark, type MachineMarker } from './MachineTabs'
+import { ProviderLogo } from './ProviderLogo'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -86,7 +87,15 @@ export function ModelPicker({
           <div className="flex-1 min-w-0">
             <div className="truncate">{active.model || t('model.default')}</div>
             {activeProfile && (
-              <div className="text-[11px] text-muted-foreground">{activeProfile.name}</div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <ProviderLogo
+                  preset={activeProfile.preset}
+                  compatibility={activeProfile.compatibility}
+                  size={12}
+                  className="text-ink"
+                />
+                <span className="truncate">{activeProfile.name}</span>
+              </div>
             )}
           </div>
           <Check className="text-primary" />
@@ -145,8 +154,14 @@ export function ModelPicker({
             {providers.map((p, i) => (
               <DropdownMenuGroup key={p.id}>
                 {i > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground/70">
-                  {p.name}
+                <DropdownMenuLabel className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground/70">
+                  <ProviderLogo
+                    preset={p.preset}
+                    compatibility={p.compatibility}
+                    size={13}
+                    className="text-ink"
+                  />
+                  <span className="truncate">{p.name}</span>
                 </DropdownMenuLabel>
                 {p.models.length === 0 && (
                   <div className="px-2 pb-1 text-xs text-muted-foreground/60">

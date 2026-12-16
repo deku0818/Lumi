@@ -57,6 +57,7 @@ from lumi.gateway.projects import (
 )
 from lumi.gateway.protocol import ServerEvent, bridge_event_to_wire, event_frame
 from lumi.gateway.session_registry import SessionRegistry, registry
+from lumi.models.web_search import extract_web_searches, format_search_output
 from lumi.sessions import session_model
 from lumi.sessions.fork import ForkSessionResult, fork_session
 from lumi.sessions.session_meta import delete_meta, load_all, update_meta
@@ -165,6 +166,22 @@ def _history_items(messages: list) -> list[dict]:
                     for i, item in enumerate(_user_items(m))
                 )
         elif kind == "ai":
+            for ws_index, ws in enumerate(extract_web_searches(m)):
+                ws_id = ws["id"]
+                items.append(
+                    {
+                        "id": f"tool:{ws_id}"
+                        if ws_id
+                        else f"{message_id}:web_search:{ws_index}",
+                        "kind": "tool",
+                        "name": "web_search",
+                        "args": {"query": ws["query"]} if ws["query"] else {},
+                        "tool_call_id": ws_id,
+                        "output": format_search_output(ws["sources"]),
+                        "done": True,
+                        "is_error": False,
+                    }
+                )
             text = extract_text_content(m.content)
             if text:
                 items.append(
@@ -395,6 +412,7 @@ async def _test_provider(session: GatewaySession, params: dict) -> dict:
         params.get("model", ""),
         params.get("protocol", ""),
         params.get("compatibility", ""),
+        probe_web_search=bool(params.get("probe_web_search", True)),
     )
 
 

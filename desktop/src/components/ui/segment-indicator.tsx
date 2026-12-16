@@ -10,6 +10,7 @@ export function SegmentIndicator() {
       const active = root.querySelector<HTMLElement>('[aria-pressed="true"], [data-state="active"]')
       if (active) setRect(old => old.left === active.offsetLeft && old.width === active.offsetWidth
         ? old : { left: active.offsetLeft, width: active.offsetWidth })
+      else setRect(old => old.width === 0 ? old : { left: 0, width: 0 })
     }
     measure()
     const resize = new ResizeObserver(measure)

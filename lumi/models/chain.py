@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from lumi.models.cache import CACHE_CONTROL
 from lumi.models.manager import create_llm, rejects_forced_tool_choice
+from lumi.models.web_search import builtin_search_tool
 
 
 def _require_structured_result(result):
@@ -107,6 +108,7 @@ def tool_call_chain(
     effort: str | None = None,
     provider: str = "",
     cache_history: bool = True,
+    builtin_search: bool = False,
     **llm_params,
 ):
     """
@@ -150,12 +152,20 @@ def tool_call_chain(
         **default_llm_params,
     )
 
+    bind_list = list(tools)
+    if builtin_search and tool_choice is None:
+        origin = getattr(llm, "lumi_origin", ())
+        protocol = origin[2] if len(origin) > 2 else ""
+        compatibility = getattr(llm, "lumi_compatibility", "")
+        if search_tool := builtin_search_tool(protocol, compatibility):
+            bind_list.append(search_tool)
+
     cache_params = (
         {"cache_control": CACHE_CONTROL}
         if cache_history and isinstance(llm, ChatAnthropic)
         else {}
     )
-    llm_with_tools = llm.bind_tools(tools, tool_choice=tool_choice, **cache_params)
+    llm_with_tools = llm.bind_tools(bind_list, tool_choice=tool_choice, **cache_params)
 
     # 系统消息 = **纯静态** system_prompt（Anthropic 带 cache_control 断点）。保持纯净、字节恒定，
     # 使其成为所有 provider（含消息级缓存的兼容 provider）都能可靠命中的独立缓存单元。

@@ -242,13 +242,14 @@ export function SegmentedControl<T extends string>({
   className?: string
 }) {
   return (
-    <div className={cn('segment-track inline-flex gap-0.5 p-0.5 rounded-lg bg-canvas/60 border border-line/40', className)}>
+    <div className={cn('segment-track inline-flex gap-0.5', className)}>
       <SegmentIndicator />
       {options.map((o) => {
         const on = o.val === value
         return (
           <button
             key={o.val}
+            type="button"
             onClick={() => onChange(o.val)}
             aria-pressed={on}
             title={o.title}

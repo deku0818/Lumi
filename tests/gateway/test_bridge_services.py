@@ -135,3 +135,24 @@ def test_delete_provider_removes(store_path):
         },
     }
     assert provider_store.load()[0] == []
+
+
+def test_save_provider_per_model_protocol_and_web_search_list(store_path):
+    result = providers.save_provider(
+        {
+            "name": "OpenRouter",
+            "base_url": "https://openrouter.ai/api/v1",
+            "api_key": "sk-or",
+            "protocol": "openai",
+            "compatibility": "openrouter",
+            "preset": "openrouter",
+            "models": ["m-chat", "m-resp"],
+            "protocols": {"m-resp": "responses"},
+            "web_search": {"m-chat": False, "m-resp": True},
+            "web_search_unsupported": ["m-chat"],
+        }
+    )
+    p = result["profiles"][0]
+    assert p["protocols"] == {"m-resp": "responses"}
+    assert p["web_search"] == {"m-resp": True}
+    assert p["web_search_unsupported"] == []

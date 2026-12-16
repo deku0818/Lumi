@@ -873,9 +873,38 @@ body.resizing-col iframe { pointer-events: none !important; }
 .md-code-block { overflow: hidden; border: 1px solid var(--color-line); border-radius: 12px; margin: .6em 0; background: var(--color-surface); }
 .md-code-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; padding: 0 10px 0 13px; border-bottom: 1px solid var(--color-line); color: var(--color-muted); font: 11px/1.5 var(--font-sans); user-select: none; }
 .md-code-block > pre { border: 0; margin: 0; border-radius: 0; background: transparent; }
-.segment-track { border: 0; position: relative; isolation: isolate; display: inline-flex; height: 32px; padding: 3px; border-radius: 8px; }
-.segment-track button { position: relative; z-index: 1; border-radius: 4px; min-width: 0; height: 26px; }
-.segment-indicator { position: absolute; z-index: 0; pointer-events: none; top: 3px; bottom: 3px; border-radius: 4px; background: var(--color-panel); box-shadow: 0 1px 3px rgb(0 0 0 / .08); transition: left var(--motion-snap) var(--ease-snap), width var(--motion-snap) var(--ease-snap); }
+.segment-track {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  height: 32px;
+  padding: 3px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-base) 28%, var(--color-canvas));
+  border: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+.segment-track button { position: relative; z-index: 1; border-radius: 5px; min-width: 0; height: 100%; }
+.segment-indicator {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-ink) 3%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-ink) 7%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .22);
+  transition: left var(--motion-snap) var(--ease-snap), width var(--motion-snap) var(--ease-snap);
+}
+:root.light .segment-track {
+  background: color-mix(in srgb, var(--color-ink) 3%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-line) 75%, transparent);
+}
+:root.light .segment-indicator {
+  background: var(--color-panel);
+  border-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .08);
+}
 .md svg { vertical-align: -.125em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

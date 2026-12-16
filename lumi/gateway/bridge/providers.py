@@ -9,8 +9,16 @@ from __future__ import annotations
 import time
 
 from langchain_core.messages import HumanMessage
+from langchain_core.tools import tool
 
 from lumi.models import provider_store
+from lumi.models.web_search import builtin_search_tool, supports_builtin_search
+
+
+@tool
+def _lumi_search_probe(x: str) -> str:
+    """Minimal placeholder tool used to verify built-in web search compatibility."""
+    return x
 
 
 def list_providers() -> dict:
@@ -51,6 +59,7 @@ def list_providers() -> dict:
         eff = {m: provider_store.limits(p, m) for m in p.models}
         # 思考能力与目录映射同源于一次 match：两者描述的是同一个解析结果
         hit = {m: match(m) for m in p.models}
+        conn = {m: p.connection_for(m) for m in p.models}
         return {
             "id": p.id,
             "name": p.name,
@@ -60,10 +69,11 @@ def list_providers() -> dict:
             "protocol": p.protocol,
             "compatibility": p.compatibility,
             "preset": p.preset,
+            "protocols": dict(p.protocols),
             "thinking": {
                 m: {
                     "control": hit[m].entry.control if hit[m].entry else "none",
-                    "levels": list(levels_for(hit[m].entry, m, p.protocol)),
+                    "levels": list(levels_for(hit[m].entry, m, conn[m][0])),
                     "effort": p.effort.get(m, "auto"),
                 }
                 for m in p.models
@@ -80,6 +90,16 @@ def list_providers() -> dict:
                 for m in p.models
             },
             "probe": probe,
+            "web_search": {
+                m: m not in p.web_search_unsupported and p.web_search.get(m, True)
+                for m in p.models
+                if supports_builtin_search(*conn[m])
+            },
+            "web_search_unsupported": [
+                m
+                for m in p.web_search_unsupported
+                if m in conn and supports_builtin_search(*conn[m])
+            ],
         }
 
     cfg = get_config().config
@@ -147,12 +167,17 @@ def set_titler(provider_id: str, model: str) -> dict:
 
 
 async def test_provider(
-    base_url: str, api_key: str, model: str, protocol: str = "", compatibility: str = ""
+    base_url: str,
+    api_key: str,
+    model: str,
+    protocol: str = "",
+    compatibility: str = "",
+    probe_web_search: bool = True,
 ) -> dict:
-    """用给定连接对模型发一个最小请求验证可达性。
+    """用给定连接对模型发一个最小请求验证可达性；支持内置搜索的连接顺带探测搜索兼容性。
 
     短超时（15s）+ 不缓存 + 不重试，连不上的地址会快速失败而非干等。
-    返回 {ok: bool, error?: str, latency_ms?: int}。
+    返回 {ok: bool, error?: str, latency_ms?: int, web_search?: bool}。
     """
     from lumi.models.manager import create_llm
 
@@ -172,7 +197,29 @@ async def test_provider(
             compatibility=compatibility,
             **kwargs,
         )
+        search_tool = (
+            builtin_search_tool(protocol, compatibility) if probe_web_search else None
+        )
         t0 = time.monotonic()
+        if search_tool is not None:
+            try:
+                await llm.bind_tools([_lumi_search_probe, search_tool]).ainvoke(
+                    [HumanMessage(content="ping")]
+                )
+                return {
+                    "ok": True,
+                    "latency_ms": int((time.monotonic() - t0) * 1000),
+                    "web_search": True,
+                }
+            except Exception:
+                # 带搜索失败时去掉搜索复测：区分「连接/模型不通」与「不支持联网搜索」
+                t0 = time.monotonic()
+                await llm.ainvoke([HumanMessage(content="ping")])
+                return {
+                    "ok": True,
+                    "latency_ms": int((time.monotonic() - t0) * 1000),
+                    "web_search": False,
+                }
         await llm.ainvoke([HumanMessage(content="ping")])
         return {"ok": True, "latency_ms": int((time.monotonic() - t0) * 1000)}
     except Exception as e:

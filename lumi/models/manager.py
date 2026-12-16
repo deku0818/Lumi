@@ -312,7 +312,6 @@ def create_llm(
         # 显式协议决定接口；无 profile 的独立调用仍支持 SDK 参数和自动路由。
         if configured_protocol:
             final_params["use_responses_api"] = protocol == "responses"
-        final_params["lumi_compatibility"] = compatibility
         if protocol == "responses":
             final_params["include"] = list(
                 dict.fromkeys(
@@ -348,6 +347,7 @@ def create_llm(
             body["thinking"] = {"keep": "all", **body.get("thinking", {})}
     if protocol == "gemini":
         final_params.setdefault("include_thoughts", True)
+    final_params["lumi_compatibility"] = compatibility
     final_params["lumi_origin"] = (
         provider,
         final_params.get("base_url", "").rstrip("/"),

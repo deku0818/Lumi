@@ -7,6 +7,7 @@ import {
   FilePlus,
   FilePen,
   Bot,
+  Globe,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
@@ -66,6 +67,7 @@ const TOOL_META: Record<string, ToolMeta> = {
   write: { icon: FilePlus, sum: 'write', status: 'status.editFile', title: fileTitle, args: editArgs },
   edit: { icon: FilePen, sum: 'edit', status: 'status.editFile', title: fileTitle, args: editArgs },
   agent: { icon: Bot, sum: 'subagent', status: 'status.subtask', title: (a, t) => clip(argStr(a.prompt) || argStr(a.name) || t('tool.title.subagent')) },
+  web_search: { icon: Globe, sum: 'search', status: 'status.webSearch', title: (a, t) => clip(argStr(a.query) || t('tool.title.webSearch')), args: (a) => ({ text: argStr(a.query), chips: [] }) },
 }
 
 export const toolIcon = (name: string): LucideIcon => TOOL_META[name]?.icon ?? Wrench

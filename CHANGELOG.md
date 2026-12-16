@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.31] - 2026-12-16
+
+### Added
+- 支持模型原生内置联网搜索（OpenAI Responses、OpenRouter Responses、Anthropic Claude、Google Gemini），按模型提供开关与连接测试自动探测；不支持搜索的端点自动回退普通连通性测试并禁用该模型搜索。
+- 供应商配置支持多协议预设主表单直切（OpenAI 默认 Responses API，支持与 Chat Completions 一键切换；OpenRouter、MiniMax 同步支持多协议与默认地址联动），并在 OpenAI 同族连接下支持单模型协议覆盖。
+- 为 8 家预设供应商补充品牌矢量 Logo，覆盖选择供应商弹窗、编辑标题栏、设置列表卡片与聊天底栏 `ModelPicker` 分组头。
+- 供应商编辑页支持点击标题栏下拉原地切换供应商，自动保留已填写的名称、Base URL、API Key 与模型配置。
+
+### Fixed
+- 修复全局分段控件（`SegmentedControl`）在暗色与亮色弹窗表面下轨道与滑块对比度过低的问题。
+
 ## [0.3.30] - 2026-12-12
 
 ### Added

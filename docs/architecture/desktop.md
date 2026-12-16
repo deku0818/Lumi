@@ -409,7 +409,12 @@ macOS 关窗后应用驻留 Dock，sidecar 保持运行，Dock 唤起（activate
 ### 供应商配置预设
 
 添加供应商采用两步表单：先选择预设（百炼、DeepSeek、Kimi、Anthropic、OpenAI、
-MiniMax、OpenRouter、Gemini 或自定义），再填写连接与模型。返回选择页保留本次草稿。
-接口类型仅在自定义表单显示；兼容规则位于默认折叠的高级设置。既有模型目录映射、
-上下文和输出上限覆盖保留。测试请求携带所选 `protocol` / `compatibility`，保存后实际
-调用使用相同配置；原生 Gemini 由 `langchain-google-genai` 提供。
+MiniMax、OpenRouter、Gemini 或自定义），再填写连接与模型；进入表单或编辑已有配置时，
+可直接点击弹窗标题下拉原地切换供应商预设，已填写的名称、Base URL、API Key 与模型配置自动保留。
+支持多协议的预设（OpenAI、OpenRouter、MiniMax）在主表单直接提供分段切换（OpenAI 默认
+`Responses`，MiniMax 切协议时未手改的 Base URL 随端点同步）；自定义表单保留完整接口类型
+下拉；默认折叠的高级设置提供接口类型兜底与兼容规则（仅在当前协议有多种规则时显示）。
+OpenAI 同族（`responses` ↔ `openai`）连接支持在单模型展开面板中覆盖该模型的接口协议，
+列表卡片用胶囊标签展示生效协议。既有模型目录映射、上下文和输出上限覆盖保留。测试请求与
+内置搜索探测按各模型生效的 `protocol` / `compatibility` 发送，保存后实际调用使用相同配置；
+原生 Gemini 由 `langchain-google-genai` 提供。

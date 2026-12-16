@@ -353,3 +353,95 @@ def test_edits_keep_profile_order(store_path):
     assert ids() == [a.id, b.id, c.id]
     provider_store.upsert({**_p("B2", models=("m",)), "id": b.id})
     assert ids() == [a.id, b.id, c.id]
+
+
+def test_per_model_protocol_override_within_openai_family(store_path):
+    saved = provider_store.upsert(
+        {
+            "name": "OpenAI",
+            "base_url": "https://api.openai.com/v1",
+            "api_key": "sk-oa",
+            "protocol": "responses",
+            "compatibility": "standard",
+            "models": ["gpt-5.4", "gpt-4o"],
+            "protocols": {
+                "gpt-5.4": "responses",  # 与默认相同，不落盘
+                "gpt-4o": "openai",
+                "missing": "openai",  # 不在 models 里，丢弃
+            },
+        }
+    )
+    assert saved.protocols == {"gpt-4o": "openai"}
+
+    r_resp = provider_store.resolve("gpt-5.4", saved.id)
+    assert (r_resp.protocol, r_resp.compatibility, r_resp.web_search) == (
+        "responses",
+        "standard",
+        True,
+    )
+
+    r_chat = provider_store.resolve("gpt-4o", saved.id)
+    assert (r_chat.protocol, r_chat.compatibility, r_chat.web_search) == (
+        "openai",
+        "standard",
+        False,
+    )
+
+
+def test_per_model_protocol_override_compatibility_and_family_guards(store_path):
+    # OpenRouter 下 openai 覆盖为 responses 保留 openrouter 兼容规则并解锁内置搜索
+    or_prof = provider_store.upsert(
+        {
+            "name": "OpenRouter",
+            "base_url": "https://openrouter.ai/api/v1",
+            "api_key": "sk-or",
+            "protocol": "openai",
+            "compatibility": "openrouter",
+            "models": ["claude", "gpt-5.4"],
+            "protocols": {"gpt-5.4": "responses"},
+            "web_search": {"claude": False, "gpt-5.4": False},
+        }
+    )
+    assert or_prof.protocols == {"gpt-5.4": "responses"}
+    assert or_prof.web_search == {"gpt-5.4": False}
+    r_or = provider_store.resolve("gpt-5.4", or_prof.id)
+    assert (r_or.protocol, r_or.compatibility, r_or.web_search) == (
+        "responses",
+        "openrouter",
+        False,
+    )
+
+    # 非 responses 方言（deepseek）下模型覆写为 responses 自动落回 standard
+    ds_prof = provider_store.upsert(
+        {
+            "name": "Relay",
+            "base_url": "https://relay.example.com/v1",
+            "api_key": "sk-r",
+            "protocol": "openai",
+            "compatibility": "deepseek",
+            "models": ["deepseek-v4", "gpt-5.4"],
+            "protocols": {"gpt-5.4": "responses"},
+        }
+    )
+    r_relay = provider_store.resolve("gpt-5.4", ds_prof.id)
+    assert (r_relay.protocol, r_relay.compatibility, r_relay.web_search) == (
+        "responses",
+        "standard",
+        True,
+    )
+
+    # 非 OpenAI 族连接忽略所有单模型协议覆写
+    anth_prof = provider_store.upsert(
+        {
+            "name": "Anthropic",
+            "base_url": "https://api.anthropic.com",
+            "api_key": "sk-a",
+            "protocol": "anthropic",
+            "compatibility": "claude",
+            "models": ["claude-sonnet-4-6"],
+            "protocols": {"claude-sonnet-4-6": "responses"},
+        }
+    )
+    assert anth_prof.protocols == {}
+    r_anth = provider_store.resolve("claude-sonnet-4-6", anth_prof.id)
+    assert (r_anth.protocol, r_anth.compatibility) == ("anthropic", "claude")

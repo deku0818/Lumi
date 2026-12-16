@@ -23,8 +23,13 @@ import uuid
 from dataclasses import asdict, dataclass, field, replace
 
 from lumi.models import catalog
-from lumi.models.connection import validate_connection
+from lumi.models.connection import (
+    OPENAI_FAMILY,
+    effective_connection,
+    validate_connection,
+)
 from lumi.models.manager import allowed_levels, get_default_model_name
+from lumi.models.web_search import supports_builtin_search
 from lumi.utils.config import user_store
 
 # active 选中项：provider id + 该 provider 下的某个 model
@@ -45,6 +50,8 @@ class ProviderProfile:
     protocol: str = "openai"
     compatibility: str = "standard"
     preset: str = "custom"
+    protocols: dict[str, str] = field(default_factory=dict)
+    """按模型的协议覆盖（仅限 OpenAI 同族 openai ↔ responses，只存与默认不同的项）。"""
     effort: dict[str, str] = field(default_factory=dict)
     """按模型的思考档位（model → level），只存非 auto。"""
     context: dict[str, int] = field(default_factory=dict)
@@ -57,6 +64,15 @@ class ProviderProfile:
     代理别名（``plan-glm-5.2``）在目录里没有同名条目，自动匹配靠字符相似度猜，
     猜错则上下文窗口 / 输出上限 / 思考档位一起取自别的模型。存在这里、随模型
     增删一并清理，但生效是全局的（见 ``catalog.set_aliases`` 的按名不按连接）。"""
+    web_search: dict[str, bool] = field(default_factory=dict)
+    """按模型的原生内置搜索开关（仅在支持内置搜索的连接下生效，默认开启，仅存显式关闭 False）。"""
+    web_search_unsupported: tuple[str, ...] = ()
+    """测试实测确认不支持内置搜索的模型名（强制关闭，改连接或重测通过后清除）。"""
+
+    def connection_for(self, model: str) -> tuple[str, str]:
+        return effective_connection(
+            self.protocol, self.compatibility, self.protocols.get(model, "")
+        )
 
 
 def _coerce_profile(x: dict) -> ProviderProfile | None:
@@ -68,20 +84,43 @@ def _coerce_profile(x: dict) -> ProviderProfile | None:
     models = tuple(
         m.strip() for m in (raw_models or []) if isinstance(m, str) and m.strip()
     )
+    protocol = x.get("protocol", "")
+    compatibility = x.get("compatibility", "")
+    protocols = _coerce_protocols(x.get("protocols"), models, protocol)
     return ProviderProfile(
         id=x["id"],
         name=x.get("name", ""),
         base_url=x.get("base_url", ""),
         api_key=x.get("api_key", ""),
         models=models,
-        protocol=x.get("protocol", ""),
-        compatibility=x.get("compatibility", ""),
+        protocol=protocol,
+        compatibility=compatibility,
         preset=x.get("preset", "custom"),
+        protocols=protocols,
         effort=_coerce_str_map(x.get("effort"), models),
         context=_coerce_limits(x.get("context"), models),
         max_tokens=_coerce_limits(x.get("max_tokens"), models),
         catalog=_coerce_str_map(x.get("catalog"), models),
+        web_search=_coerce_web_search(
+            x.get("web_search"), models, protocol, compatibility, protocols
+        ),
+        web_search_unsupported=_coerce_web_search_unsupported(
+            x.get("web_search_unsupported"), models, protocol, compatibility, protocols
+        ),
     )
+
+
+def _coerce_protocols(
+    raw: object, models: tuple[str, ...], protocol: str
+) -> dict[str, str]:
+    """按模型的协议覆盖表：仅在 OpenAI 同族下保留与默认协议不同的合法覆写。"""
+    if protocol not in OPENAI_FAMILY or not isinstance(raw, dict):
+        return {}
+    return {
+        m: v
+        for m, v in raw.items()
+        if m in models and isinstance(v, str) and v in OPENAI_FAMILY and v != protocol
+    }
 
 
 def _coerce_str_map(raw: object, models: tuple[str, ...]) -> dict[str, str]:
@@ -96,6 +135,57 @@ def _coerce_str_map(raw: object, models: tuple[str, ...]) -> dict[str, str]:
         for m, v in raw.items()
         if m in models and isinstance(v, str) and v.strip()
     }
+
+
+def _model_supports_search(
+    model: str, protocol: str, compatibility: str, protocols: dict[str, str] | None
+) -> bool:
+    return supports_builtin_search(
+        *effective_connection(protocol, compatibility, (protocols or {}).get(model, ""))
+    )
+
+
+def _coerce_web_search(
+    raw: object,
+    models: tuple[str, ...],
+    protocol: str,
+    compatibility: str,
+    protocols: dict[str, str] | None = None,
+) -> dict[str, bool]:
+    """按模型的内置搜索覆写表：仅对该模型生效连接支持内置搜索时保留显式关闭的 False。"""
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        m: False
+        for m, v in raw.items()
+        if m in models
+        and v is False
+        and _model_supports_search(m, protocol, compatibility, protocols)
+    }
+
+
+def _coerce_web_search_unsupported(
+    raw: object,
+    models: tuple[str, ...],
+    protocol: str,
+    compatibility: str,
+    protocols: dict[str, str] | None = None,
+) -> tuple[str, ...]:
+    """实测不支持内置搜索的模型列表：仅对该模型生效连接支持内置搜索时保留，去重保序。"""
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in raw:
+        if (
+            isinstance(item, str)
+            and item in models
+            and item not in seen
+            and _model_supports_search(item, protocol, compatibility, protocols)
+        ):
+            seen.add(item)
+            out.append(item)
+    return tuple(out)
 
 
 def _coerce_limits(raw: object, models: tuple[str, ...]) -> dict[str, int]:
@@ -178,7 +268,14 @@ def _save(
     # 按当前 profiles 规范化，profile/model 被删时自动清失效指针。
     payload = {
         "active": _normalize_active(profiles, active),
-        "profiles": [{**asdict(p), "models": list(p.models)} for p in profiles],
+        "profiles": [
+            {
+                **asdict(p),
+                "models": list(p.models),
+                "web_search_unsupported": list(p.web_search_unsupported),
+            }
+            for p in profiles
+        ],
     }
     for kind, ptr in pointers.items():
         norm = _kept_pointer(profiles, ptr)
@@ -198,7 +295,8 @@ def set_effort(provider_id: str, model: str, level: str) -> str | None:
     prof = next((p for p in profiles if p.id == provider_id), None)
     if prof is None or model not in prof.models:
         return None
-    if level != "auto" and level not in allowed_levels(model, prof.protocol):
+    proto, _ = prof.connection_for(model)
+    if level != "auto" and level not in allowed_levels(model, proto):
         return None
     effort = {m: lv for m, lv in prof.effort.items() if m != model}
     if level != "auto":
@@ -227,6 +325,7 @@ class ResolvedModel:
 
     protocol: str = ""
     compatibility: str = ""
+    web_search: bool = False
 
     def conn_kwargs(self) -> dict:
         """非空的 base_url / api_key 连接参数，直接 ** 进 create_llm / chain 工厂。"""
@@ -295,6 +394,7 @@ def _resolved(
     存在的意义是位置参数只写一处：``ResolvedModel`` 往后再加字段时，五个解析
     出口不必各自跟着调整顺序。
     """
+    proto, compat = prof.connection_for(model) if prof else ("", "")
     return ResolvedModel(
         model,
         prof.base_url if prof else "",
@@ -302,8 +402,15 @@ def _resolved(
         effort,
         *limits(prof, model),
         provider=prof.id if prof else "",
-        protocol=prof.protocol if prof else "",
-        compatibility=prof.compatibility if prof else "",
+        protocol=proto,
+        compatibility=compat,
+        web_search=(
+            supports_builtin_search(proto, compat)
+            and model not in prof.web_search_unsupported
+            and prof.web_search.get(model, True)
+            if prof
+            else False
+        ),
     )
 
 
@@ -382,6 +489,7 @@ def upsert(profile: dict) -> ProviderProfile:
         "compatibility", old.compatibility if old else "standard"
     )
     validate_connection(protocol, compatibility)
+    protocols = _coerce_protocols(profile.get("protocols"), models, protocol)
     saved = ProviderProfile(
         id=pid,
         name=profile.get("name", ""),
@@ -391,10 +499,21 @@ def upsert(profile: dict) -> ProviderProfile:
         protocol=protocol,
         compatibility=compatibility,
         preset=profile.get("preset", old.preset if old else "custom"),
+        protocols=protocols,
         effort=effort,
         context=_coerce_limits(profile.get("context"), models),
         max_tokens=_coerce_limits(profile.get("max_tokens"), models),
         catalog=_coerce_str_map(profile.get("catalog"), models),
+        web_search=_coerce_web_search(
+            profile.get("web_search"), models, protocol, compatibility, protocols
+        ),
+        web_search_unsupported=_coerce_web_search_unsupported(
+            profile.get("web_search_unsupported"),
+            models,
+            protocol,
+            compatibility,
+            protocols,
+        ),
     )
     # 编辑原位替换（同 set_effort 的理由），新增追加末尾
     out = [saved if p.id == pid else p for p in profiles]

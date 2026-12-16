@@ -100,8 +100,11 @@ ultracode。选中后做两件事：**原生思考拉到该模型最高档** + *
 ## 供应商接口与思考回传
 
 供应商配置保存 `protocol`（openai / responses / anthropic / gemini）、
-`compatibility` 和界面预设 `preset`。选择预设后填写连接，只有自定义显示接口类型；
-兼容规则位于默认折叠的高级设置。连接测试与实际模型调用共用这些参数。
+`compatibility`、界面预设 `preset`，以及 OpenAI 同族（`openai` ↔ `responses`）
+按模型的协议覆盖表 `protocols`。多协议预设在主表单直接分段切换，自定义在主表单选
+接口类型，高级设置收口接口类型兜底与兼容规则；OpenAI 同族连接下可在单模型设置中
+按模型覆写 `Responses` / `Chat`（跨族覆写构造上不可表达）。连接测试与实际模型调用
+均按各模型生效的 `(protocol, compatibility)` 运行。
 旧 profile 的接口字段为空时保留原来的名称判定、显式 API 参数和 SDK 自动路由，
 不批量改写用户配置。新 profile 的显式接口选择优先于旧参数。
 
@@ -122,3 +125,11 @@ ultracode。选中后做两件事：**原生思考拉到该模型最高档** + *
   Responses 请求加密 reasoning，默认关闭服务端存储；显式启用服务端续接时默认开启存储。
 
 这里只保证本地历史和请求构造的契约，不代表所有代理端点都遵循厂商原生规则。
+
+## 原生内置联网搜索
+
+`lumi/models/web_search.py` 统一管理支持服务端内置搜索的连接能力与事件提取：
+
+- **支持范围**：`responses`（`standard` / `openrouter` → `{"type": "web_search"}`）、`anthropic`（`claude` → `web_search_20250305`）和 `gemini`（`gemini` → `{"google_search": {}}`）。判定按各模型生效连接执行（含 OpenAI 同族单模型协议覆盖）。
+- **配置与探测**：`ProviderProfile.web_search` 按模型默认开启，仅持久化显式关闭项；`test_provider` 对支持内置搜索的连接附带真实搜索工具探测，不支持时记入 `web_search_unsupported` 并强制关闭，修改连接或重测通过后清除。
+- **调用与展示**：主对话 `tool_call_chain(..., builtin_search=True)` 仅在 `tool_choice is None` 时追加原生搜索工具；`AgentBridge` 将流式启动与回复末尾的搜索来源提取为标准的 `web_search` 工具事件，跨模型历史投影时剔除服务端搜索块避免污染其他协议。

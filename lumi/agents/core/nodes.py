@@ -100,6 +100,7 @@ async def call_model(
         apply_effort=True,  # 思考档位只在主对话链生效
         effort=runtime.context.effort,  # 渠道会话的档位覆盖（None=跟随 profile）
         provider=runtime.context.provider,  # 同名模型跨 profile 不串味
+        builtin_search=resolved.web_search,
     )
     messages = list(state["messages"])
 

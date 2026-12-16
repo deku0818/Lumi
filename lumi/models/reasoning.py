@@ -18,7 +18,15 @@ REASONING_FIELDS = (
     "encrypted_content",
     DETAIL_DELTAS,
 )
-_BLOCKS = {"thinking", "redacted_thinking", "reasoning"}
+_BLOCKS = {
+    "thinking",
+    "redacted_thinking",
+    "reasoning",
+    "server_tool_use",
+    "web_search_tool_result",
+    "web_search_call",
+    "web_search_result",
+}
 _SIGNATURES = {
     "signature",
     "thought_signature",
@@ -96,6 +104,7 @@ class ReplayChatModel(BaseChatModel):
     """所有 invoke 调用共用发送投影和来源标记，包括流式聚合后的回复。"""
 
     lumi_origin: tuple[str, ...] = Field(default=(), exclude=True)
+    lumi_compatibility: str = Field(default="", exclude=True)
 
     def _stamp_message(self, message: AIMessage) -> AIMessage:
         return message.model_copy(

@@ -315,12 +315,14 @@ export class Gateway {
     apiKey: string,
     model: string,
     connection: Pick<ProviderProfile, 'protocol' | 'compatibility'> = {},
-  ): Promise<{ ok: boolean; error?: string; latency_ms?: number }> {
-    return this.request<{ ok: boolean; error?: string; latency_ms?: number }>('test_provider', {
+    probeWebSearch?: boolean,
+  ): Promise<{ ok: boolean; error?: string; latency_ms?: number; web_search?: boolean }> {
+    return this.request<{ ok: boolean; error?: string; latency_ms?: number; web_search?: boolean }>('test_provider', {
       base_url: baseUrl,
       api_key: apiKey,
       model,
       ...connection,
+      ...(probeWebSearch !== undefined ? { probe_web_search: probeWebSearch } : {}),
     })
   }
 

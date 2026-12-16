@@ -256,6 +256,8 @@ export interface ProviderProfile {
   protocol?: ProviderProtocol
   compatibility?: string
   preset?: string
+  // 按模型的协议覆盖（仅 OpenAI 同族 openai ↔ responses，只存与默认协议不同的项）。
+  protocols?: Record<string, ProviderProtocol>
   id: string
   name: string
   base_url: string
@@ -281,6 +283,10 @@ export interface ProviderProfile {
   // 按模型的**生效**目录条目与它的来源。fuzzy = 按字符相似度猜的，必须与 exact 分开
   // 显示——猜错时上下文窗口、输出上限、思考档位会一起取自另一个模型。
   match?: Record<string, CatalogMatch>
+  // 按模型的原生内置搜索开关（仅支持内置搜索的连接下有效，默认开启）。
+  web_search?: Record<string, boolean>
+  // 测试实测确认不支持联网搜索的模型名（强制关闭，改连接或重测通过后清除）。
+  web_search_unsupported?: string[]
 }
 
 // 一次目录匹配的结果与来源（对齐后端 catalog.Match）。id 为空 = 没匹上。

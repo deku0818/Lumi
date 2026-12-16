@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft,
+  ChevronDown,
   ChevronRight,
   AlertTriangle,
-  Boxes,
   Check,
   SquarePen,
   Trash2,
   Plus,
   Loader2,
+  Globe,
+  GlobeOff,
   HelpCircle,
   SlidersHorizontal,
   X,
@@ -25,13 +26,14 @@ import type {
 import type { Gateway } from '../gateway'
 import { useI18n } from '../i18n'
 import { MachineScope, useConnectedEffect } from './MachineTabs'
-import { Empty, EntityCard, Field, FormModal, NativeSelect, Row, Section, SectionGroup, SecretInput, StatusDot, TextInput } from './SettingsKit'
+import { Empty, EntityCard, Field, FormModal, NativeSelect, Pill, Row, Section, SectionGroup, SecretInput, SegmentedControl, StatusDot, TextInput } from './SettingsKit'
 import type { StatusTone } from './SettingsKit'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -39,22 +41,65 @@ import { cn, errorMessage, fmtTokensFull } from '@/lib/utils'
 import { toast } from './Toast'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CARD_L3 } from './glass'
-import { providerPresets, protocolOptions, compatibilityOptions } from '../lib/providerPresets'
+import { ProviderLogo } from './ProviderLogo'
+import {
+  providerPresets,
+  protocolOptions,
+  compatibilityOptions,
+  supportsBuiltinSearch,
+  isOpenAiFamily,
+  protocolShortLabel,
+  protocolFullLabel,
+  findPreset,
+  resolveCompatibility,
+  nextBaseUrlForProtocol,
+  effectiveConnection,
+  switchPresetState,
+} from '../lib/providerPresets'
 
-type TestResult = { ok: boolean; error?: string; latency_ms?: number }
+type TestResult = { ok: boolean; error?: string; latency_ms?: number; web_search?: boolean }
 type RowTest = 'testing' | TestResult | undefined
+type SearchProbe = 'supported' | 'unsupported' | undefined
 // ctx / out = 用户填的上下文窗口 / 单次输出上限覆盖，空串 = 不覆盖（跟随探测值）。
 // 存字符串而非数字：输入框清空态与「填了 0」必须可区分，且不必在每次击键时解析。
 // cat = 用户指定的 models.dev 目录条目 id，空串 = 跟随自动匹配。
-type ModelRow = { id: number; name: string; test: RowTest; ctx: string; out: string; cat: string }
+// protocol = OpenAI 同族单模型协议覆盖，空串 = 跟随连接默认协议。
+type ModelRow = { id: number; name: string; test: RowTest; ctx: string; out: string; cat: string; protocol: '' | ProviderProtocol; webSearch: boolean; searchProbe: SearchProbe }
 type Connection = Pick<ProviderProfile, 'protocol' | 'compatibility'>
 type Form = { id?: string; name: string; base_url: string; api_key: string; models: ModelRow[]; preset: string; protocol: ProviderProtocol; compatibility: string }
 
 let _rid = 0
 const newId = () => ++_rid
-const newRow = (name = ''): ModelRow => ({ id: newId(), name, test: undefined, ctx: '', out: '', cat: '' })
+const newRow = (name = ''): ModelRow => ({ id: newId(), name, test: undefined, ctx: '', out: '', cat: '', protocol: '', webSearch: true, searchProbe: undefined })
+const resetModelTest = (row: ModelRow): ModelRow => ({
+  ...row,
+  test: undefined,
+  searchProbe: undefined,
+  webSearch: row.searchProbe === 'unsupported' ? true : row.webSearch,
+})
+const reconcileModels = (
+  models: ModelRow[],
+  nextProtocol: ProviderProtocol,
+  connChanged: boolean,
+): ModelRow[] => {
+  const familyOk = isOpenAiFamily(nextProtocol)
+  return models.map((m) => {
+    const protocol: '' | ProviderProtocol =
+      familyOk && m.protocol && m.protocol !== nextProtocol ? m.protocol : ''
+    const updated = protocol !== m.protocol ? { ...m, protocol } : m
+    return connChanged || updated !== m ? resetModelTest(updated) : m
+  })
+}
 // 0 = 后端表示「没配 / 没探测到」，UI 一律呈现为空
 const numText = (n: number | undefined) => (n ? String(n) : '')
+
+const providerProtocolTag = (p: ProviderProfile): string => {
+  const base = p.protocol ?? 'openai'
+  const overrides = new Set(Object.values(p.protocols ?? {}).filter((v) => v && v !== base))
+  return overrides.size > 0
+    ? `${protocolShortLabel(base)} / ${[...overrides].map(protocolShortLabel).join(' / ')}`
+    : protocolShortLabel(base)
+}
 
 const emptyForm = (): Form => ({
   preset: 'custom', protocol: 'openai', compatibility: 'standard',
@@ -64,19 +109,29 @@ const emptyForm = (): Form => ({
   models: [newRow()],
 })
 
-const formFrom = (p: ProviderProfile): Form => ({
-  id: p.id,
-  preset: p.preset ?? 'custom', protocol: p.protocol ?? 'openai', compatibility: p.compatibility ?? 'standard',
-  name: p.name,
-  base_url: p.base_url,
-  api_key: p.api_key,
-  models: (p.models.length ? p.models : ['']).map((m) => ({
-    ...newRow(m),
-    ctx: numText(p.context?.[m]),
-    out: numText(p.max_tokens?.[m]),
-    cat: p.catalog?.[m] ?? '',
-  })),
-})
+const formFrom = (p: ProviderProfile): Form => {
+  const unsupported = new Set(p.web_search_unsupported ?? [])
+  const baseProtocol = p.protocol ?? 'openai'
+  return {
+    id: p.id,
+    preset: p.preset ?? 'custom', protocol: baseProtocol, compatibility: p.compatibility ?? 'standard',
+    name: p.name,
+    base_url: p.base_url,
+    api_key: p.api_key,
+    models: (p.models.length ? p.models : ['']).map((m) => {
+      const override = p.protocols?.[m]
+      return {
+        ...newRow(m),
+        ctx: numText(p.context?.[m]),
+        out: numText(p.max_tokens?.[m]),
+        cat: p.catalog?.[m] ?? '',
+        protocol: isOpenAiFamily(baseProtocol) && override && isOpenAiFamily(override) && override !== baseProtocol ? override : '',
+        webSearch: unsupported.has(m) ? false : (p.web_search?.[m] ?? true),
+        searchProbe: unsupported.has(m) ? 'unsupported' : undefined,
+      }
+    }),
+  }
+}
 
 // 模型提供商面板（设置 → 模型）。两个视图：
 //   列表视图：右上角「添加提供商」，下方提供商卡片（模型 chip 可点切换、编辑、删除）。
@@ -161,8 +216,8 @@ export function ProvidersPanel({
       })
       .catch((e) => toast.error(errorMessage(e)))
   const onDelete = (id: string) => gw?.deleteProvider(id).then(apply).catch(() => {})
-  const onTest = (baseUrl: string, apiKey: string, model: string, connection: Connection): Promise<TestResult> =>
-    gw?.testProvider(baseUrl, apiKey, model, connection) ??
+  const onTest = (baseUrl: string, apiKey: string, model: string, connection: Connection, probeWebSearch?: boolean): Promise<TestResult> =>
+    gw?.testProvider(baseUrl, apiKey, model, connection, probeWebSearch) ??
     Promise.resolve({ ok: false, error: t('sidebar.disconnected') })
   // useCallback：CatalogBadge 的搜索 effect 以它为依赖，每次渲染换引用会让搜索反复重发
   const onSearchCatalog = useCallback(
@@ -213,8 +268,9 @@ export function ProvidersPanel({
             {profiles.map((p) => (
               <EntityCard
                 key={p.id}
-                icon={<Boxes size={17} />}
+                icon={<ProviderLogo preset={p.preset} compatibility={p.compatibility} size={18} />}
                 title={p.name}
+                meta={<Pill tag>{providerProtocolTag(p)}</Pill>}
                 subtitle={
                   <span className="font-mono">
                     {p.base_url} · {t('providers.modelCount', { n: p.models.length })}
@@ -404,8 +460,9 @@ function ModelPickerModal({
           if (!models.length) return null
           return (
             <div key={p.id}>
-              <div className="px-1 pt-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {p.name}
+              <div className="flex items-center gap-1.5 px-1 pt-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <ProviderLogo preset={p.preset} compatibility={p.compatibility} size={13} className="text-ink" />
+                <span className="truncate">{p.name}</span>
               </div>
               {models.map((m) => {
                 const on = target.current.provider === p.id && target.current.model === m
@@ -446,7 +503,7 @@ function ProviderForm({
   match: Record<string, CatalogMatch>
   savedCatalog: Record<string, string>
   fallback: ModelLimits
-  onTest: (baseUrl: string, apiKey: string, model: string, connection: Connection) => Promise<TestResult>
+  onTest: (baseUrl: string, apiKey: string, model: string, connection: Connection, probeWebSearch?: boolean) => Promise<TestResult>
   onSearchCatalog: (query: string) => Promise<CatalogEntry[]>
   onSubmit: (draft: Connection & {
     preset: string
@@ -455,9 +512,12 @@ function ProviderForm({
     base_url: string
     api_key: string
     models: string[]
+    protocols: Record<string, ProviderProtocol>
     context: Record<string, number>
     max_tokens: Record<string, number>
     catalog: Record<string, string>
+    web_search: Record<string, boolean>
+    web_search_unsupported: string[]
   }) => void
   onCancel: () => void
 }) {
@@ -468,40 +528,113 @@ function ProviderForm({
   currentForm.current = form
   const editing = form.id != null
   const [selecting, setSelecting] = useState(!editing)
-  const drafts = useRef<Record<string, Form>>({})
   const pickPreset = (preset: typeof providerPresets[number]) => {
-    drafts.current[form.preset] = { ...form, models: form.models.map(m => m.test === 'testing' ? { ...m, test: undefined } : m) }
-    setForm(drafts.current[preset.id] ?? {
-      ...emptyForm(), id: form.id, preset: preset.id,
-      name: preset.name, base_url: preset.base_url, protocol: preset.protocol,
-      compatibility: preset.compatibility, models: [newRow(preset.model)],
+    setForm({
+      ...emptyForm(),
+      id: form.id,
+      preset: preset.id,
+      name: preset.name,
+      base_url: preset.base_url,
+      protocol: preset.protocol,
+      compatibility: preset.compatibility,
+      models: [newRow(preset.model)],
     })
     setSelecting(false)
+  }
+  const switchPreset = (nextPresetId: string) => {
+    setForm((f) => {
+      const next = switchPresetState(
+        {
+          preset: f.preset,
+          name: f.name,
+          base_url: f.base_url,
+          protocol: f.protocol,
+          compatibility: f.compatibility,
+          modelNames: f.models.map((m) => m.name),
+        },
+        nextPresetId,
+      )
+      const connChanged =
+        next.protocol !== f.protocol ||
+        next.compatibility !== f.compatibility ||
+        next.base_url !== f.base_url
+      const models =
+        next.defaultModel !== undefined
+          ? [newRow(next.defaultModel)]
+          : reconcileModels(f.models, next.protocol, connChanged)
+      return {
+        ...f,
+        preset: next.preset,
+        name: next.name,
+        base_url: next.base_url,
+        protocol: next.protocol,
+        compatibility: next.compatibility,
+        models,
+      }
+    })
   }
   // 去重：同名模型会在选择弹窗里造成重复 key + 双高亮，保存时按名去重
   const validModels = [...new Set(form.models.map((m) => m.name.trim()).filter(Boolean))]
   // 提供商名称、Base URL（必填）、至少一个模型
   const canSave = !!form.name.trim() && !!form.base_url.trim() && validModels.length > 0
 
+  const updateModel = (id: number, fn: (m: ModelRow) => ModelRow) =>
+    setForm((f) => ({ ...f, models: f.models.map((m) => (m.id === id ? fn(m) : m)) }))
   const patchModel = (id: number, patch: Partial<ModelRow>) =>
-    setForm((f) => ({ ...f, models: f.models.map((m) => (m.id === id ? { ...m, ...patch } : m)) }))
+    updateModel(id, (m) => ({ ...m, ...patch }))
   const addModel = () => setForm((f) => ({ ...f, models: [...f.models, newRow()] }))
   const removeModel = (id: number) =>
     setForm((f) => ({ ...f, models: f.models.length > 1 ? f.models.filter((m) => m.id !== id) : f.models }))
 
+  const activePreset = findPreset(form.preset)
+  const presetEndpoints = activePreset?.endpoints && activePreset.endpoints.length > 1 ? activePreset.endpoints : undefined
+  const allowModelProtocol = isOpenAiFamily(form.protocol)
+
+  const changeProtocol = (protocol: ProviderProtocol) => {
+    setForm((f) => {
+      if (f.protocol === protocol) return f
+      const compatibility = resolveCompatibility(protocol, f.compatibility, f.preset)
+      const base_url = nextBaseUrlForProtocol(f.preset, f.protocol, protocol, f.base_url)
+      return {
+        ...f,
+        protocol,
+        compatibility,
+        base_url,
+        models: reconcileModels(f.models, protocol, true),
+      }
+    })
+  }
+
+  const rowConnection = (row: ModelRow) =>
+    effectiveConnection(form.protocol, form.compatibility, allowModelProtocol ? row.protocol : '')
+
   const testModel = async (row: ModelRow) => {
     const name = row.name.trim()
     if (!name || row.test === 'testing') return
+    const conn = rowConnection(row)
+    const shouldProbe = supportsBuiltinSearch(conn.protocol, conn.compatibility) && (row.webSearch || row.searchProbe === 'unsupported')
     patchModel(row.id, { test: 'testing' })
     const applyTest = (test: TestResult) => {
       const current = currentForm.current
+      const curRow = current.models.find((m) => m.id === row.id)
       if (current.base_url !== form.base_url || current.api_key !== form.api_key ||
           current.protocol !== form.protocol || current.compatibility !== form.compatibility ||
-          current.models.find(m => m.id === row.id)?.name.trim() !== name) return
-      patchModel(row.id, { test })
+          !curRow || curRow.name.trim() !== name || curRow.protocol !== row.protocol) return
+      const patch: Partial<ModelRow> = { test }
+      if (test.ok && shouldProbe && typeof test.web_search === 'boolean') {
+        patch.searchProbe = test.web_search ? 'supported' : 'unsupported'
+        patch.webSearch = test.web_search
+      }
+      patchModel(row.id, patch)
     }
     try {
-      const r = await onTest(form.base_url.trim(), form.api_key.trim(), name, { protocol: form.protocol, compatibility: form.compatibility })
+      const r = await onTest(
+        form.base_url.trim(),
+        form.api_key.trim(),
+        name,
+        conn,
+        shouldProbe,
+      )
       applyTest(r)
     } catch {
       applyTest({ ok: false, error: t('providers.requestFailed') })
@@ -509,8 +642,7 @@ function ProviderForm({
   }
 
   // 按模型的覆盖表：空模型名与 keep 判否的值一律不进表 = 该模型跟随自动值。
-  // 三张表（上下文/输出上限/目录条目）必须共用同一个空名过滤，否则同一次
-  // save_provider 里三者对「哪些行算数」的判断会不一致。
+  // 各覆盖表共用同一个空名过滤，确保同一次 save_provider 对「哪些行算数」口径一致。
   const overrideMap = <V,>(pick: (r: ModelRow) => V, keep: (v: V) => boolean) =>
     Object.fromEntries(
       form.models.map((r) => [r.name.trim(), pick(r)] as const).filter(([name, v]) => name && keep(v)),
@@ -524,6 +656,25 @@ function ProviderForm({
 
   const submit = () => {
     if (!canSave) return
+    const protocols: Record<string, ProviderProtocol> = {}
+    const webSearch: Record<string, boolean> = {}
+    const webSearchUnsupported = new Set<string>()
+    for (const r of form.models) {
+      const name = r.name.trim()
+      if (!name) continue
+      const conn = rowConnection(r)
+      if (conn.protocol !== form.protocol) protocols[name] = conn.protocol
+      else delete protocols[name]
+      if (supportsBuiltinSearch(conn.protocol, conn.compatibility)) {
+        const unsupported = r.searchProbe === 'unsupported'
+        webSearch[name] = unsupported ? false : r.webSearch
+        if (unsupported) webSearchUnsupported.add(name)
+        else webSearchUnsupported.delete(name)
+      } else {
+        delete webSearch[name]
+        webSearchUnsupported.delete(name)
+      }
+    }
     onSubmit({
       id: form.id,
       preset: form.preset, protocol: form.protocol, compatibility: form.compatibility,
@@ -531,10 +682,13 @@ function ProviderForm({
       base_url: form.base_url.trim(),
       api_key: form.api_key.trim(),
       models: validModels,
+      protocols,
       context: limitMap((r) => r.ctx),
       max_tokens: limitMap((r) => r.out),
       // 空串不进表 = 该模型恢复自动匹配（与 limitMap 的 0 同义）
       catalog: overrideMap((r) => r.cat.trim(), Boolean),
+      web_search: webSearch,
+      web_search_unsupported: [...webSearchUnsupported],
     })
   }
 
@@ -554,10 +708,38 @@ function ProviderForm({
     <FormModal
       onClose={onCancel}
       title={selecting ? t('providers.choose') : (
-        <span className="flex items-center gap-2">
-          <Button variant="ghost" size="icon-sm" onClick={() => setSelecting(true)} aria-label={t('providers.back')}><ArrowLeft /></Button>
-          {form.preset === 'custom' ? t('providers.custom') : providerPresets.find(p => p.id === form.preset)?.name ?? form.name}
-        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="group -ml-2 inline-flex max-w-full items-center gap-2 rounded-lg px-2 py-1 text-left transition hover:bg-ink/[0.08] data-[state=open]:bg-ink/[0.08] focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <ProviderLogo preset={form.preset} compatibility={form.compatibility} size={18} />
+              <span className="truncate">
+                {form.preset === 'custom' ? t('providers.custom') : activePreset?.name ?? form.name}
+              </span>
+              <ChevronDown
+                size={15}
+                className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+              />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-60">
+            {providerPresets.filter((p) => p.id !== 'custom').map((preset) => (
+              <DropdownMenuItem key={preset.id} onClick={() => switchPreset(preset.id)}>
+                <ProviderLogo preset={preset.id} size={15} className="text-ink" />
+                <span className="flex-1 truncate">{preset.name}</span>
+                <Check className={preset.id === form.preset ? 'text-primary' : 'opacity-0'} />
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => switchPreset('custom')}>
+              <ProviderLogo preset="custom" size={15} className="text-ink" />
+              <span className="flex-1 truncate">{t('providers.custom')}</span>
+              <Check className={form.preset === 'custom' ? 'text-primary' : 'opacity-0'} />
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
       description={selecting ? t('providers.chooseHint') : t('providers.connectHint')}
       className="sm:max-w-[560px]"
@@ -568,65 +750,120 @@ function ProviderForm({
           key={preset.id} type="button" onClick={() => pickPreset(preset)}
           className={cn('flex h-14 items-center gap-3 rounded-lg border border-line bg-canvas px-3 text-left text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary', preset.id === 'custom' && 'col-span-2 h-12')}
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-line text-xs text-muted-foreground">{preset.mark}</span>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-panel text-ink">
+            <ProviderLogo preset={preset.id} size={16} fallback="plus" />
+          </span>
           <span>{preset.id === 'custom' ? t('providers.custom') : preset.name}</span>
           <ChevronRight size={14} className="ml-auto text-muted-foreground" />
         </button>)}
       </div> : <div className="space-y-4">
-        {form.preset === 'custom' && <Field label={t('providers.protocol')}>
-          <NativeSelect className="w-full" value={form.protocol} onChange={e => {
-            const protocol = e.target.value as ProviderProtocol
-            setForm(f => ({ ...f, protocol, compatibility: compatibilityOptions[protocol][0]?.[0] ?? '', models: f.models.map(m => ({ ...m, test: undefined })) }))
-          }}>
-            {protocolOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </NativeSelect>
-        </Field>}
+        {form.preset === 'custom' ? (
+          <Field label={t('providers.protocol')}>
+            <NativeSelect className="w-full" value={form.protocol} onChange={(e) => changeProtocol(e.target.value as ProviderProtocol)}>
+              {protocolOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </NativeSelect>
+          </Field>
+        ) : presetEndpoints ? (
+          <Field
+            label={
+              <span className="flex items-center justify-between gap-2">
+                <span>{t('providers.protocol')}</span>
+                {!presetEndpoints.some((e) => e.protocol === form.protocol) && (
+                  <span className="text-[11px] text-primary">
+                    {t('providers.protocolCustomInAdvanced', { protocol: protocolFullLabel(form.protocol) })}
+                  </span>
+                )}
+              </span>
+            }
+          >
+            <SegmentedControl
+              className="w-full align-top [&>button]:flex-1 [&>button]:justify-center"
+              value={form.protocol}
+              onChange={changeProtocol}
+              options={presetEndpoints.map((ep) => ({ val: ep.protocol, label: ep.label }))}
+            />
+          </Field>
+        ) : null}
         <Field label={t('providers.name')}>
           <TextInput value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder={t('providers.namePlaceholder')} />
         </Field>
         <Field label={t('providers.baseUrl')}>
-          <TextInput value={form.base_url} onChange={(e) => setForm((f) => ({ ...f, base_url: e.target.value, models: f.models.map(m => ({ ...m, test: undefined })) }))} placeholder={t('providers.baseUrlPlaceholder')} />
+          <TextInput value={form.base_url} onChange={(e) => setForm((f) => ({ ...f, base_url: e.target.value, models: f.models.map(resetModelTest) }))} placeholder={t('providers.baseUrlPlaceholder')} />
         </Field>
         <Field label={t('providers.apiKey')}>
-          <SecretInput value={form.api_key} onChange={(e) => setForm((f) => ({ ...f, api_key: e.target.value, models: f.models.map(m => ({ ...m, test: undefined })) }))} placeholder="sk-…" />
+          <SecretInput value={form.api_key} onChange={(e) => setForm((f) => ({ ...f, api_key: e.target.value, models: f.models.map(resetModelTest) }))} placeholder="sk-…" />
         </Field>
 
         <div>
           <div className="text-xs text-muted-foreground mb-1.5">{t('providers.models')}</div>
           <div className="space-y-1.5">
-            {form.models.map((row) => (
-              <ModelRowEditor
-                key={row.id}
-                row={row}
-                canRemove={form.models.length > 1}
-                probe={probe[row.name.trim()]}
-                match={match[row.name.trim()]}
-                saved={savedCatalog[row.name.trim()] ?? ''}
-                fallback={fallback}
-                onChange={(v) => patchModel(row.id, { name: v, test: undefined })}
-                onPatch={(patch) => patchModel(row.id, patch)}
-                onTest={() => testModel(row)}
-                onSearchCatalog={onSearchCatalog}
-                onRemove={() => removeModel(row.id)}
-              />
-            ))}
+            {form.models.map((row) => {
+              const conn = rowConnection(row)
+              return (
+                <ModelRowEditor
+                  key={row.id}
+                  row={row}
+                  canRemove={form.models.length > 1}
+                  providerProtocol={form.protocol}
+                  allowModelProtocol={allowModelProtocol}
+                  supportsWebSearch={supportsBuiltinSearch(conn.protocol, conn.compatibility)}
+                  probe={probe[row.name.trim()]}
+                  match={match[row.name.trim()]}
+                  saved={savedCatalog[row.name.trim()] ?? ''}
+                  fallback={fallback}
+                  onChange={(v) => updateModel(row.id, (m) => resetModelTest({ ...m, name: v }))}
+                  onProtocolChange={(next) =>
+                    updateModel(row.id, (m) => resetModelTest({ ...m, protocol: next === form.protocol ? '' : next }))
+                  }
+                  onPatch={(patch) => patchModel(row.id, patch)}
+                  onTest={() => testModel(row)}
+                  onSearchCatalog={onSearchCatalog}
+                  onRemove={() => removeModel(row.id)}
+                />
+              )
+            })}
           </div>
           <Button variant="ghost" size="xs" onClick={addModel} className="mt-2 text-muted-foreground">
             <Plus />
             {t('providers.addModel')}
           </Button>
         </div>
-        <details className="border-t border-line pt-3">
-          <summary className="cursor-pointer text-xs text-muted-foreground">{t('providers.advanced')}</summary>
-          <div className="mt-3">
-            <Field label={t('providers.compatibility')}>
-              <NativeSelect className="w-full" value={form.compatibility} disabled={!form.protocol} onChange={e => setForm(f => ({ ...f, compatibility: e.target.value, models: f.models.map(m => ({ ...m, test: undefined })) }))}>
-                {compatibilityOptions[form.protocol].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </NativeSelect>
-            </Field>
-            <p className="mt-1.5 text-[11px] text-muted-foreground">{t('providers.compatibilityHint')}</p>
-          </div>
-        </details>
+        {(() => {
+          const compatOpts = compatibilityOptions[form.protocol] ?? []
+          const showProtoInAdv = form.preset !== 'custom'
+          const showCompatInAdv = compatOpts.length > 1
+          if (!showProtoInAdv && !showCompatInAdv) return null
+          const compatLabel = compatOpts.find(([v]) => v === form.compatibility)?.[1] ?? form.compatibility
+          return (
+            <details className="border-t border-line pt-3">
+              <summary className="flex cursor-pointer items-center justify-between text-xs text-muted-foreground">
+                <span>{t('providers.advanced')}</span>
+                <span className="font-mono text-[11px] opacity-80">
+                  {protocolShortLabel(form.protocol)}{compatLabel ? ` · ${compatLabel}` : ''}
+                </span>
+              </summary>
+              <div className="mt-3 space-y-3">
+                {showProtoInAdv && (
+                  <Field label={t('providers.protocol')}>
+                    <NativeSelect className="w-full" value={form.protocol} onChange={(e) => changeProtocol(e.target.value as ProviderProtocol)}>
+                      {protocolOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </NativeSelect>
+                  </Field>
+                )}
+                {showCompatInAdv && (
+                  <div>
+                    <Field label={t('providers.compatibility')}>
+                      <NativeSelect className="w-full" value={form.compatibility} disabled={!form.protocol} onChange={(e) => setForm((f) => ({ ...f, compatibility: e.target.value, models: f.models.map(resetModelTest) }))}>
+                        {compatOpts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </NativeSelect>
+                    </Field>
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">{t('providers.compatibilityHint')}</p>
+                  </div>
+                )}
+              </div>
+            </details>
+          )
+        })()}
       </div>}
     </FormModal>
   )
@@ -637,11 +874,15 @@ function ProviderForm({
 function ModelRowEditor({
   row,
   canRemove,
+  providerProtocol,
+  allowModelProtocol,
+  supportsWebSearch,
   probe,
   match,
   saved,
   fallback,
   onChange,
+  onProtocolChange,
   onPatch,
   onTest,
   onSearchCatalog,
@@ -649,11 +890,15 @@ function ModelRowEditor({
 }: {
   row: ModelRow
   canRemove: boolean
+  providerProtocol: ProviderProtocol
+  allowModelProtocol: boolean
+  supportsWebSearch: boolean
   probe?: ModelLimits
   match?: CatalogMatch
   saved: string
   fallback: ModelLimits
   onChange: (v: string) => void
+  onProtocolChange: (v: '' | ProviderProtocol) => void
   onPatch: (patch: Partial<ModelRow>) => void
   onTest: () => void
   onSearchCatalog: (query: string) => Promise<CatalogEntry[]>
@@ -661,7 +906,8 @@ function ModelRowEditor({
 }) {
   const { t } = useI18n()
   const r = row.test
-  const overridden = !!row.ctx.trim() || !!row.out.trim()
+  const protocolOverridden = allowModelProtocol && Boolean(row.protocol && row.protocol !== providerProtocol)
+  const overridden = !!row.ctx.trim() || !!row.out.trim() || protocolOverridden
   // 有覆盖值时默认展开：藏起用户自己配过的数值比省一行空间更糟
   const [open, setOpen] = useState(overridden)
   return (
@@ -704,6 +950,24 @@ function ModelRowEditor({
           onPick={(id) => onPatch({ cat: id })}
         />
 
+        {protocolOverridden && row.protocol && (
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            title={t('providers.modelProtocol')}
+            className="shrink-0 h-5 px-1.5 rounded-full border border-primary/40 bg-primary/10 text-[10.5px] font-medium text-primary transition hover:bg-primary/15"
+          >
+            {protocolShortLabel(row.protocol)}
+          </button>
+        )}
+
+        {supportsWebSearch && (
+          <WebSearchToggle
+            row={row}
+            onToggle={() => onPatch({ webSearch: !row.webSearch })}
+          />
+        )}
+
         {/* 费用提示：悬停 (?) 展开（Radix Tooltip，Portal 渲染不被裁剪） */}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -737,26 +1001,102 @@ function ModelRowEditor({
         </Button>
       </div>
       {open && (
-        <div className={cn('mt-1 grid grid-cols-2 gap-2.5 px-3 py-2.5', CARD_L3)}>
-          <LimitField
-            label={t('providers.contextWindow')}
-            value={row.ctx}
-            probe={probe?.context}
-            fallback={fallback.context}
-            warn={t('providers.contextWarn')}
-            onChange={(v) => onPatch({ ctx: v })}
-          />
-          <LimitField
-            label={t('providers.maxTokens')}
-            value={row.out}
-            probe={probe?.max_tokens}
-            fallback={fallback.max_tokens}
-            warn={t('providers.maxTokensWarn')}
-            onChange={(v) => onPatch({ out: v })}
-          />
+        <div className={cn('mt-1 space-y-2.5 px-3 py-2.5', CARD_L3)}>
+          {allowModelProtocol && (() => {
+            const altProtocol: ProviderProtocol = providerProtocol === 'responses' ? 'openai' : 'responses'
+            return (
+              <div>
+                <div className="text-[11px] text-muted-foreground mb-1">{t('providers.modelProtocol')}</div>
+                <SegmentedControl
+                  className="w-full align-top [&>button]:flex-1 [&>button]:justify-center [&>button]:text-xs"
+                  value={protocolOverridden ? altProtocol : ''}
+                  onChange={onProtocolChange}
+                  options={[
+                    { val: '', label: t('providers.modelProtocolFollow', { protocol: protocolShortLabel(providerProtocol) }) },
+                    { val: altProtocol, label: protocolShortLabel(altProtocol) },
+                  ]}
+                />
+                <p className="mt-1 text-[10.5px] text-muted-foreground">{t('providers.modelProtocolHint')}</p>
+              </div>
+            )
+          })()}
+          <div className="grid grid-cols-2 gap-2.5">
+            <LimitField
+              label={t('providers.contextWindow')}
+              value={row.ctx}
+              probe={probe?.context}
+              fallback={fallback.context}
+              warn={t('providers.contextWarn')}
+              onChange={(v) => onPatch({ ctx: v })}
+            />
+            <LimitField
+              label={t('providers.maxTokens')}
+              value={row.out}
+              probe={probe?.max_tokens}
+              fallback={fallback.max_tokens}
+              warn={t('providers.maxTokensWarn')}
+              onChange={(v) => onPatch({ out: v })}
+            />
+          </div>
         </div>
       )}
     </div>
+  )
+}
+
+function WebSearchToggle({ row, onToggle }: { row: ModelRow; onToggle: () => void }) {
+  const { t } = useI18n()
+  const probing = row.test === 'testing' && (row.webSearch || row.searchProbe === 'unsupported')
+  const unsupported = row.searchProbe === 'unsupported'
+  const verified = row.searchProbe === 'supported' && row.webSearch
+  const label = probing
+    ? t('providers.webSearchProbing')
+    : unsupported
+      ? t('providers.webSearchUnsupported')
+      : verified
+        ? t('providers.webSearchSupported')
+        : t(row.webSearch ? 'providers.webSearchOn' : 'providers.webSearchOff')
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {!probing && unsupported ? (
+          <span
+            role="img"
+            aria-label={label}
+            aria-disabled="true"
+            className="shrink-0 size-6 rounded-md inline-grid place-items-center border border-dashed border-line/90 bg-ink/[0.04] text-muted-foreground/60 cursor-not-allowed"
+          >
+            <GlobeOff size={14} />
+          </span>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={probing}
+            onClick={onToggle}
+            aria-pressed={row.webSearch}
+            aria-label={label}
+            className={cn(
+              'relative shrink-0',
+              probing && 'text-primary bg-primary/10 animate-pulse',
+              !probing && row.webSearch && 'text-primary bg-primary/12 hover:bg-primary/18 hover:text-primary',
+              !probing && !row.webSearch && 'text-muted-foreground/55 hover:text-ink',
+            )}
+          >
+            <Globe />
+            {verified && (
+              <span
+                aria-hidden="true"
+                className="absolute right-0.5 bottom-0.5 size-[5px] rounded-full bg-success ring-[1.5px] ring-panel"
+              />
+            )}
+          </Button>
+        )}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 
