@@ -5,6 +5,7 @@ const path = require('node:path')
 const { SshManager } = require('./ssh-manager.cjs')
 const { sshArgs } = require('./ssh-config.cjs')
 const { createRemoteFileHandler } = require('./remote-files.cjs')
+const { PortForwardManager } = require('./port-forward.cjs')
 const REMOTE_FIELDS = ['name', 'host', 'user', 'port', 'identityFile', 'dataDir', 'enabled', 'authMethod']
 
 function validateBackendId(id) {
@@ -15,8 +16,9 @@ function isManagedKey(file, id) {
   return file === id + '.pem' || file.startsWith(id + '-')
 }
 
-function setupSsh({ app, ipcMain, BrowserWindow, dialog, projectRoot }) {
+function setupSsh({ app, ipcMain, BrowserWindow, dialog, projectRoot, openExternal }) {
   const registry = path.join(app.getPath('userData'), 'backends.json')
+  const portsStore = path.join(app.getPath('userData'), 'port-forwards.json')
   const keyDirectory = path.join(app.getPath('userData'), 'ssh-keys')
   const pending = new Map()
   const broadcast = (event, value) => {
@@ -35,16 +37,44 @@ function setupSsh({ app, ipcMain, BrowserWindow, dialog, projectRoot }) {
     version: app.isPackaged ? app.getVersion() : fs.readFileSync(path.join(projectRoot, 'pyproject.toml'), 'utf8').match(/^version = "([^"]+)"/m)[1],
     bootstrapPath: app.isPackaged ? path.join(process.resourcesPath, 'remote-backend/bootstrap.py') : path.join(projectRoot, 'lumi/remote/bootstrap.py'),
     emit: state => {
-      if (state.phase === 'offline' || state.phase === 'error') for (const item of pending.values()) if (item.question.machine === state.id) item.answer(null)
+      if (state.phase === 'offline' || state.phase === 'error') {
+        for (const item of pending.values()) if (item.question.machine === state.id) item.answer(null)
+        void portForwards?.onMachineOffline(state.id)
+      } else if (state.phase === 'ready') {
+        void portForwards?.onMachineReady(state.id)
+      }
       broadcast('lumi:ssh:status', state)
     },
     ask,
   })
+  function writeAtomicJson(target, value) {
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target + '.tmp', JSON.stringify(value, null, 2), { mode: 0o600 })
+    fs.chmodSync(target + '.tmp', 0o600)
+    fs.renameSync(target + '.tmp', target)
+  }
+  function readPortsAll() {
+    if (!fs.existsSync(portsStore)) return {}
+    try {
+      const parsed = JSON.parse(fs.readFileSync(portsStore, 'utf8'))
+      return parsed && typeof parsed === 'object' ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
+  const portForwards = new PortForwardManager({
+    sshManager: manager,
+    readMachineConfig: machine => readPortsAll()[machine] || null,
+    writeMachineConfig: (machine, config) => {
+      const all = readPortsAll()
+      all[machine] = config
+      writeAtomicJson(portsStore, all)
+    },
+    emit: state => broadcast('lumi:ports:state', state),
+  })
+  manager.onTunnel = (machine, frame) => portForwards.handleTunnelFrame(machine, frame)
   function write(value) {
-    fs.mkdirSync(path.dirname(registry), { recursive: true })
-    fs.writeFileSync(registry + '.tmp', JSON.stringify(value, null, 2), { mode: 0o600 })
-    fs.chmodSync(registry + '.tmp', 0o600)
-    fs.renameSync(registry + '.tmp', registry)
+    writeAtomicJson(registry, value)
   }
   function read() {
     if (!fs.existsSync(registry)) return { remotes: [] }
@@ -89,10 +119,16 @@ function setupSsh({ app, ipcMain, BrowserWindow, dialog, projectRoot }) {
   })
   ipcMain.handle('lumi:backends:remove', async (_event, id) => {
     validateBackendId(id)
+    await portForwards.removeMachine(id)
     await manager.disconnect(id)
     const value = read()
     value.remotes = value.remotes.filter(item => item.id !== id)
     write(value)
+    const allPorts = readPortsAll()
+    if (Object.hasOwn(allPorts, id)) {
+      delete allPorts[id]
+      writeAtomicJson(portsStore, allPorts)
+    }
     if (fs.existsSync(keyDirectory)) {
       for (const file of await fsp.readdir(keyDirectory)) {
         if (isManagedKey(file, id)) await fsp.rm(path.join(keyDirectory, file), { force: true })
@@ -202,7 +238,41 @@ function setupSsh({ app, ipcMain, BrowserWindow, dialog, projectRoot }) {
     const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openFile'], title: '选择 SSH 私钥文件' })
     return result.canceled ? null : result.filePaths[0]
   })
+  ipcMain.handle('lumi:ports:state', (_event, machine) => {
+    validateBackendId(machine)
+    return portForwards.snapshot(machine)
+  })
+  ipcMain.handle('lumi:ports:sync-listening', (_event, machine, ports) => {
+    validateBackendId(machine)
+    return portForwards.syncListening(machine, ports)
+  })
+  ipcMain.handle('lumi:ports:add', (_event, machine, rule) => {
+    validateBackendId(machine)
+    return portForwards.addRule(machine, rule || {})
+  })
+  ipcMain.handle('lumi:ports:remove', (_event, machine, remotePort) => {
+    validateBackendId(machine)
+    return portForwards.removeRule(machine, remotePort)
+  })
+  ipcMain.handle('lumi:ports:auto-forward', (_event, machine, enabled) => {
+    validateBackendId(machine)
+    return portForwards.setAutoForward(machine, enabled)
+  })
+  ipcMain.handle('lumi:ports:open-browser', (_event, localPort) => {
+    const p = Number(localPort)
+    if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error('无效的本地端口。')
+    return openExternal?.(`http://localhost:${p}`)
+  })
   const file = createRemoteFileHandler(manager, configFor)
-  return { connection, file, async close() { for (const item of pending.values()) item.answer(null); await manager.close() } }
+  return {
+    connection,
+    file,
+    portForwards,
+    async close() {
+      for (const item of pending.values()) item.answer(null)
+      await portForwards.closeAll()
+      await manager.close()
+    },
+  }
 }
 module.exports = { setupSsh }

@@ -65,6 +65,15 @@ contextBridge.exposeInMainWorld('lumi', {
       return () => remoteListeners.delete(cb)
     },
   },
+  ports: {
+    getState: (machine) => ipcRenderer.invoke('lumi:ports:state', machine),
+    syncListening: (machine, ports) => ipcRenderer.invoke('lumi:ports:sync-listening', machine, ports),
+    add: (machine, rule) => ipcRenderer.invoke('lumi:ports:add', machine, rule),
+    remove: (machine, remotePort) => ipcRenderer.invoke('lumi:ports:remove', machine, remotePort),
+    setAutoForward: (machine, enabled) => ipcRenderer.invoke('lumi:ports:auto-forward', machine, enabled),
+    openBrowser: (localPort) => ipcRenderer.invoke('lumi:ports:open-browser', localPort),
+    onState: (cb) => subscribe('lumi:ports:state', cb),
+  },
   // artifacts 预览：用系统应用打开 / 在访达中显示 / 探测文件是否还在 / 读本地文本
   openPath: (p) => ipcRenderer.invoke('lumi:open-path', p),
   openCodexThread: (id) => ipcRenderer.invoke('lumi:open-codex-thread', id),

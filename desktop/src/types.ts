@@ -91,6 +91,48 @@ export interface WireEventPayloads {
     error?: { target: string; message: string }
   }
   'agents.changed': { project: string }
+  'term.output': { term_id: string; seq: number; data: string }
+  'term.exit': { term_id: string; exit_code: number }
+  'ports.listening': { ports: ListeningPort[] }
+}
+
+export interface TerminalSummary {
+  term_id: string
+  title: string
+  workspace: string
+  alive: boolean
+  pid?: number
+}
+
+export interface TerminalSnapshot {
+  term_id: string
+  title: string
+  workspace: string
+  alive: boolean
+  seq: number
+  buffer: string
+}
+
+export interface ListeningPort {
+  port: number
+  pid: number
+  process: string
+}
+
+export interface PortForwardEntry {
+  remotePort: number
+  localPort: number
+  active: boolean
+  process: string
+  source: 'manual' | 'auto'
+}
+
+export interface MachinePortsState {
+  machine: string
+  autoForward: boolean
+  forwards: PortForwardEntry[]
+  candidates: ListeningPort[]
+  addedAuto?: PortForwardEntry | null
 }
 
 // env_install 的安装目标：核心工具为机器级；feishu-skills 装到 project 的 .lumi/skills/；
@@ -765,6 +807,15 @@ declare global {
         close: (channel: string) => Promise<void>
         upload: <T = unknown>(backend: string, operation: 'begin' | 'chunk' | 'finish' | 'cancel', value: Record<string, unknown>) => Promise<T>
         onEvent: (cb: (event: RemoteEvent) => void) => () => void
+      }
+      ports?: {
+        getState: (machine: string) => Promise<MachinePortsState>
+        syncListening: (machine: string, ports: ListeningPort[]) => Promise<MachinePortsState>
+        add: (machine: string, rule: { remotePort: number; localPort?: number }) => Promise<MachinePortsState>
+        remove: (machine: string, remotePort: number) => Promise<MachinePortsState>
+        setAutoForward: (machine: string, enabled: boolean) => Promise<MachinePortsState>
+        openBrowser: (localPort: number) => Promise<void>
+        onState: (cb: (state: MachinePortsState) => void) => () => void
       }
       getPathForFile?: (file: File) => string
       openPath?: (path: string) => Promise<string>

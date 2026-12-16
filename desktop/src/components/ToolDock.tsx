@@ -10,6 +10,7 @@ import {
 } from 'react'
 import {
   Activity,
+  Cable,
   Check,
   FolderOpen,
   Layers,
@@ -41,7 +42,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 
-const icons = { files: FolderOpen, term: Terminal, activity: Activity, agent: MessagesSquare }
+const icons = { files: FolderOpen, term: Terminal, ports: Cable, activity: Activity, agent: MessagesSquare }
 const storageKey = 'lumi-tool-dock-layout-v1'
 export function useToolDock() {
   const [layout, save] = useState(() => restoreLayout(localStorage.getItem(storageKey)))
@@ -49,7 +50,7 @@ export function useToolDock() {
   const focus = focusedTool && focusedTool !== 'workspace' ? findTool(layout, focusedTool)?.id : null
   const fullscreen = focusedTool === 'workspace' || !!focus
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(layout))
+    localStorage.setItem(storageKey, JSON.stringify({ ...layout, portsMigrated: true }))
   }, [layout])
   const reveal = useCallback((id: Tool) => {
     save((old) => open(old, id))
@@ -102,11 +103,13 @@ export function ToolDock({
   dock,
   open,
   activityCount,
+  portsCount = 0,
   children,
 }: {
   dock: Dock
   open: boolean
   activityCount: number
+  portsCount?: number
   children: Record<Tool, ReactNode>
 }) {
   const { t } = useI18n()
@@ -262,6 +265,7 @@ export function ToolDock({
                     <Icon size={14} />
                     {t('dock.' + tool)}
                     {tool === 'activity' && activityCount > 0 && <small>{activityCount}</small>}
+                    {tool === 'ports' && portsCount > 0 && <small>{portsCount}</small>}
                   </button>
                 )
               })}

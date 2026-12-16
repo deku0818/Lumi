@@ -1,4 +1,4 @@
-export const dockTools = ['files', 'term', 'activity', 'agent'] as const
+export const dockTools = ['files', 'term', 'ports', 'activity', 'agent'] as const
 export type Tool = (typeof dockTools)[number]
 export type Group = { kind: 'group'; id: string; tabs: Tool[]; active: Tool }
 export type Split = { kind: 'split'; id: string; axis: 'x' | 'y'; ratio: number; a: Node; b: Node }
@@ -17,7 +17,7 @@ const split = (a: Node, b: Node, axis: 'x' | 'y', ratio = 0.5): Split => ({
   b,
 })
 export const initial = (): Layout => ({
-  root: split(group(['files']), group(['term', 'activity']), 'y', 0.64),
+  root: split(group(['files']), group(['term', 'ports', 'activity']), 'y', 0.64),
 })
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(v, b))
 
@@ -146,7 +146,17 @@ export function restoreLayout(saved: string | null): Layout {
       if (group.kind !== 'group' || !valid(group)) return initial()
       root = root ? split(root, group, 'y', 0.58) : group
     }
-    return { root }
+    let restored: Layout = { root }
+    if (!value.portsMigrated && root && !findTool(restored, 'ports')) {
+      const termGroup = findTool(restored, 'term')
+      if (termGroup) {
+        const idx = termGroup.tabs.indexOf('term')
+        const tabs = [...termGroup.tabs]
+        tabs.splice(idx + 1, 0, 'ports')
+        restored = change(restored, termGroup.id, (g) => ({ ...g, tabs }))
+      }
+    }
+    return restored
   } catch {
     /* Ignore invalid persisted layouts. */
   }

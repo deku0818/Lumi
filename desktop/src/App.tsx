@@ -15,7 +15,7 @@ import {
   RotateCcw,
   Send,
   PanelLeft,
-  PanelRight, Terminal, Activity, MessagesSquare,
+  PanelRight, Activity, MessagesSquare,
 } from 'lucide-react'
 import { getControlConnection, openChatConnection, restoreMachineConnections } from './gatewayConnections.ts'
 import { captureHistoryScroll, restoreHistoryScroll, type HistoryScrollAnchor } from './historyScroll.ts'
@@ -55,6 +55,7 @@ import type {
   ForkPoint,
   Item,
   Machine,
+  MachinePortsState,
   ModelPointer,
   Project,
   ProjectTarget,
@@ -80,6 +81,8 @@ import { CronPage } from './components/CronPage'
 import { RunsSection } from './components/CronRuns'
 import { WorkspaceWindow, WORKSPACE_SNAP_WIDTH } from './components/WorkspaceWindow'
 import { ToolDock, ToolMenu, useToolDock } from './components/ToolDock'
+import { TerminalPanel } from './components/TerminalPanel'
+import { PortsPanel } from './components/PortsPanel'
 import type { Tool } from './lib/dockLayout'
 import { SubagentDetail, SubagentsSection } from './components/Subagents'
 import { useSubagents } from './hooks/useSubagents'
@@ -176,6 +179,7 @@ export default function App() {
   const remoteBackend = activeBackend !== 'local'
   const [showSettings, setShowSettings] = useState(false)
   const [sshStatuses, setSshStatuses] = useState<Record<string, SshStatus>>({})
+  const [portsByMachine, setPortsByMachine] = useState<Record<string, MachinePortsState>>({})
   const [settingsConnection, setSettingsConnection] = useState<{ machine: string }>()
   // 当前会话的列表元数据（memo：App 每个流式 token 都重渲染，别每次 O(sessions) 扫）。
   // channel 只消费 wire 字段（服务端 _channel_of 是唯一判定点），非空 = 只读旁观。
@@ -897,6 +901,16 @@ export default function App() {
               .listBgTasks()
               .then((r) => setBgTasks((prev) => replaceBackendTasks(prev, backend, r.tasks)))
               .catch(() => {})
+            if (backend !== 'local') {
+              void gw
+                .listListeningPorts()
+                .then((r) => window.lumi.ports?.syncListening(backend, r.ports))
+                .catch(() => {})
+            }
+          }
+          if (ev.type === 'ports.listening' && backend !== 'local') {
+            void window.lumi.ports?.syncListening(backend, ev.payload.ports)
+            return
           }
           if (PROCESS_EVENTS.has(ev.type)) {
             handleEvent(ev, backend)
@@ -1087,6 +1101,33 @@ export default function App() {
       setMachineConn(current => ({ ...current, [status.id]: 'closed' }))
     }
   }), [openControlConn])
+
+  const tLatest = useLatest(t)
+  useEffect(() => {
+    const portsApi = window.lumi.ports
+    if (!portsApi) return
+    return portsApi.onState((state) => {
+      setPortsByMachine((current) => ({ ...current, [state.machine]: state }))
+      if (state.addedAuto) {
+        toast.info(
+          tLatest.current('ports.autoAdded', {
+            remote: String(state.addedAuto.remotePort),
+            local: String(state.addedAuto.localPort),
+          }),
+        )
+      }
+    })
+  }, [tLatest])
+
+  const railBackend = view === 'cronjob' && activeCronJob ? cronBackendOf(activeCronJob) : activeBackend
+  const railRemote = railBackend !== 'local'
+
+  useEffect(() => {
+    if (railBackend === 'local') return
+    void window.lumi.ports?.getState(railBackend).then((state) => {
+      setPortsByMachine((current) => ({ ...current, [state.machine]: state }))
+    }).catch(() => {})
+  }, [railBackend])
 
   // 项目列表挂在所选机器的连接态上：连上 / 重连成功即重拉。开局抢在握手前、断线期间
   // 拉取失败都靠这里补上，不再定格成「还没有项目」
@@ -2359,7 +2400,12 @@ export default function App() {
       {showRail && (
         <WorkspaceWindow {...railW} open={railOpen} fullscreen={dockFullscreen}
           onCollapse={() => setRailEnabled(false)} onFullscreen={() => setDockFocus('workspace')}>
-          <ToolDock dock={dock} open={railOpen} activityCount={railCount}>
+          <ToolDock
+            dock={dock}
+            open={railOpen}
+            activityCount={railCount}
+            portsCount={railRemote ? (portsByMachine[railBackend]?.forwards.filter((f) => f.active).length ?? 0) : 0}
+          >
             {{
               files: (
                 <PreviewWindow
@@ -2377,10 +2423,23 @@ export default function App() {
                 />
               ),
               term: (
-                <div className="dock-empty">
-                  <Terminal size={20} />
-                  {t('dock.terminalPending')}
-                </div>
+                <TerminalPanel
+                  machine={railBackend}
+                  workspace={railSessionVisible ? sessionWorkspace : ''}
+                  gateway={controlConns.current[railBackend] ?? (railBackend === activeBackend ? connsRef.current[active] : undefined)}
+                  connState={machineConn[railBackend] ?? (railBackend === activeBackend ? conn : 'connecting')}
+                  visible={railOpen && dock.visible('term')}
+                />
+              ),
+              ports: (
+                <PortsPanel
+                  machine={railBackend}
+                  machineName={machines.find((m) => m.id === railBackend)?.name ?? railBackend}
+                  remote={railRemote}
+                  connState={machineConn[railBackend] ?? (railBackend === activeBackend ? conn : 'connecting')}
+                  portsState={portsByMachine[railBackend]}
+                  visible={railOpen && dock.visible('ports')}
+                />
               ),
               activity: (
                 <div className="dock-activity-list">

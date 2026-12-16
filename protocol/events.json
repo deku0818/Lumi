@@ -34,7 +34,10 @@
     "mcp.status": { "payload": { "project": "string", "servers": "McpServerStatus[]" }, "note": "某项目 MCP 池后台加载完成，由 BroadcastHub 直接广播（不经 EventKind）。server 含 name/ok 与 tools（成功的工具数）或 error（失败原因）；前端对失败项 toast、MCP 面板刷徽标。project 空串 = 全局池" },
     "env.progress": { "payload": { "target": "string", "phase": "string", "percent": "number" }, "note": "工具箱安装进度，由 BroadcastHub 直接广播（不经 EventKind）；节流到整数百分比变化，percent=-1 表示进度不可知（解压/npm 阶段）" },
     "agents.changed": { "payload": { "project": "string" }, "note": "指定项目的 Agent 启用设置变更，项目概览按项目路径刷新" },
-    "env.state": { "payload": { "tools": "EnvToolStatus[]", "target": "string", "bin_dir": "string", "error?": "object" }, "note": "一次安装结束后的全量环境状态（tools 同 env_status 结果形状），target 为本次安装目标——多面板据此只响应与自己相关的安装（环境页 / 渠道体检各自订阅）。失败时附 error{target,message}；bin_dir 同 env_status（广播即全量，前端无需自己留存上一次的值）" }
+    "env.state": { "payload": { "tools": "EnvToolStatus[]", "target": "string", "bin_dir": "string", "error?": "object" }, "note": "一次安装结束后的全量环境状态（tools 同 env_status 结果形状），target 为本次安装目标——多面板据此只响应与自己相关的安装（环境页 / 渠道体检各自订阅）。失败时附 error{target,message}；bin_dir 同 env_status（广播即全量，前端无需自己留存上一次的值）" },
+    "term.output": { "payload": { "term_id": "string", "seq": "number", "data": "string" }, "note": "终端 PTY 输出增量（base64 编码原始字节，seq 为该块结尾的单调字节偏移），由 BroadcastHub 进程级广播" },
+    "term.exit": { "payload": { "term_id": "string", "exit_code": "number" }, "note": "终端 PTY 子进程已退出，由 BroadcastHub 进程级广播" },
+    "ports.listening": { "payload": { "ports": "ListeningPort[]" }, "note": "本机当前 TCP 监听端口快照变更，供远端自动端口转发与基线比对使用" }
   },
   "events_note": "任意事件 payload 都可能附带 parent_run_id（非空时表示属于某个子代理）",
   "methods": {
@@ -122,6 +125,13 @@
     "env_status": { "params": [], "result": ["tools", "installing", "bin_dir"], "note": "环境工具箱状态：核心工具（uv/rg/node）+ 可选组件（officecli）各自 EnvToolStatus {name,source,version,path}（source ∈ system|toolbox|missing，system=用户自装、永不覆盖）；installing 为进行中的安装 target（空=空闲），面板打开时据此恢复进行中态；bin_dir 为该机器工具箱安装目录的绝对路径（前端直接展示，不拼 ~）。飞书组件有项目维度，归 diagnose_feishu_setup 的本地环境组" },
     "set_project_agent": { "params": ["path", "name", "enabled"], "result": ["name", "enabled"], "note": "按项目保存外部 Agent 开关；开启前强制检查本机程序及登录，关闭不影响已有实例续聊" },
     "env_install": { "params": ["target", "project?"], "result": ["started"], "note": "触发安装（target ∈ all|uv|rg|node|officecli|lark-cli|feishu-skills；all=装齐全部 missing 的工具（核心+可选，见 toolbox.ALL_TOOLS）；feishu-skills 装到 project 的 .lumi/skills/，project 空=全局兜底）。立即返回，进度走 env.progress、结束广播 env.state（装齐时终态 target='all'）；同 target 进行中时返回 started=false" },
-    "render_office": { "params": ["path"], "result": ["ok", "html_path?", "reason?", "message?"], "note": "docx/xlsx/pptx → 自包含 HTML（officecli 转换，产物按源文件 mtime 缓存在该机器 cache/office_preview），前端拿 html_path 走本地 lumi-file 或原生 SSH lumi-remote 预览。ok=false 时 reason ∈ missing（officecli 未装，前端引导 env_install）| unsupported（扩展名不支持）| error（message 为 cli 输出开头的人话段）" }
+    "render_office": { "params": ["path"], "result": ["ok", "html_path?", "reason?", "message?"], "note": "docx/xlsx/pptx → 自包含 HTML（officecli 转换，产物按源文件 mtime 缓存在该机器 cache/office_preview），前端拿 html_path 走本地 lumi-file 或原生 SSH lumi-remote 预览。ok=false 时 reason ∈ missing（officecli 未装，前端引导 env_install）| unsupported（扩展名不支持）| error（message 为 cli 输出开头的人话段）" },
+    "term_list": { "params": ["workspace"], "result": ["terminals"], "note": "按项目目录列出当前存活或保留缓冲的交互终端实例" },
+    "term_open": { "params": ["workspace", "cols", "rows"], "result": ["term_id", "title", "workspace", "alive", "seq", "buffer"], "note": "在指定项目目录启动一个新的 PTY 交互终端，返回初始缓冲快照（base64）与字节偏移 seq" },
+    "term_attach": { "params": ["term_id", "after_seq?"], "result": ["term_id", "title", "workspace", "alive", "seq", "buffer"], "note": "续接已有终端并读取 after_seq 之后的增量环形缓冲（base64）" },
+    "term_input": { "params": ["term_id", "data"], "result": ["ok"], "note": "向终端 PTY 写入用户输入（base64 原始字节）" },
+    "term_resize": { "params": ["term_id", "cols", "rows"], "result": ["ok"], "note": "同步终端窗口行列尺寸（TIOCSWINSZ / ConPTY）" },
+    "term_close": { "params": ["term_id"], "result": ["closed"], "note": "终止并销毁指定终端 PTY 实例及其进程组" },
+    "list_listening_ports": { "params": [], "result": ["ports"], "note": "查询后端机器当前正在监听的 TCP 端口及对应进程信息" }
   }
 }

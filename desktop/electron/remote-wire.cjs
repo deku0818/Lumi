@@ -1,8 +1,8 @@
 const MAX_FRAME = 16 * 1024 * 1024
 
 class RemoteWire {
-  constructor(child, { onFrame = () => {}, onClose = () => {} } = {}) {
-    Object.assign(this, { child, onFrame, onClose })
+  constructor(child, { onFrame = () => {}, onTunnel = () => {}, onClose = () => {} } = {}) {
+    Object.assign(this, { child, onFrame, onTunnel, onClose })
     this.buffer = Buffer.alloc(0)
     this.pending = new Map()
     this.nextId = 1
@@ -29,6 +29,8 @@ class RemoteWire {
           this.hello(frame)
         } else if (frame.type === 'frame') {
           this.onFrame(frame)
+        } else if (frame.type === 'tcp_data' || frame.type === 'tcp_eof' || frame.type === 'tcp_close') {
+          this.onTunnel(frame)
         } else if (this.pending.has(frame.id)) {
           const pending = this.pending.get(frame.id)
           this.pending.delete(frame.id)

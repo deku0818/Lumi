@@ -38,10 +38,12 @@ from lumi.gateway import (
     env_rpc,
     mcp_rpc,
     office_rpc,
+    ports_rpc,
     project_config,
     project_files,
     settings_rpc,
     subagents,
+    terminal_rpc,
 )
 from lumi.gateway.bridge import AgentBridge, EventKind, providers
 from lumi.gateway.bridge.core import available_commands
@@ -898,6 +900,8 @@ _DOMAIN_HANDLERS = {
     **env_rpc.HANDLERS,
     **office_rpc.HANDLERS,
     **settings_rpc.HANDLERS,
+    **terminal_rpc.HANDLERS,
+    **ports_rpc.HANDLERS,
 }
 
 # 本服务实现的全部 RPC 方法（供协议契约测试断言与 events.json 一致）

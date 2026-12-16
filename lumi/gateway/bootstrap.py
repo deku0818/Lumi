@@ -101,8 +101,12 @@ async def gateway_process():
 
     # MCP 池后台加载完成 → 广播 mcp.status（失败项前端 toast / 面板徽标数据源）
     from lumi.agents.tools.providers.mcp import set_on_pool_loaded
+    from lumi.gateway.ports_rpc import watch_listening_ports
+    from lumi.gateway.terminal_rpc import terminal_manager
 
     set_on_pool_loaded(hub.on_mcp_status)
+    terminal_manager.bind_callbacks(hub.on_term_output, hub.on_term_exit)
+    ports_task = asyncio.create_task(watch_listening_ports(hub))
 
     try:
         yield
@@ -110,6 +114,9 @@ async def gateway_process():
         # 宿主已在拆渠道前 drain 过时这里是空操作；没有渠道的宿主靠这一处
         await drain_runs()
         await close_subagent_services()
+        if not ports_task.done():
+            ports_task.cancel()
+        await terminal_manager.shutdown_all()
         # 断连续接挂着的会话无人再接回：关掉其 bridge（非 daemon 的 aiosqlite 线程
         # 不关，解释器退出时 join 永久阻塞）
         for session in registry.pop_all():

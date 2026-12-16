@@ -24,6 +24,7 @@ import type {
   GatewayOptions,
   HistoryItem,
   HistorySnapshot,
+  ListeningPort,
   McpScope,
   McpServerConfig,
   McpServerStatus,
@@ -46,6 +47,8 @@ import type {
   SlashCommand,
   SubagentHistory,
   SubagentSummary,
+  TerminalSnapshot,
+  TerminalSummary,
   WireEvent,
 } from './types.ts'
 import { SshSocket } from './sshSocket'
@@ -727,6 +730,34 @@ export class Gateway {
 
   stopSubagent(agentId: string): Promise<{ stopped: boolean }> {
     return this.request('stop_subagent', { agent_id: agentId })
+  }
+
+  termList(workspace: string): Promise<{ terminals: TerminalSummary[] }> {
+    return this.request('term_list', { workspace })
+  }
+
+  termOpen(workspace: string, cols: number, rows: number): Promise<TerminalSnapshot> {
+    return this.request('term_open', { workspace, cols, rows })
+  }
+
+  termAttach(termId: string, afterSeq = 0): Promise<TerminalSnapshot> {
+    return this.request('term_attach', { term_id: termId, after_seq: afterSeq })
+  }
+
+  termInput(termId: string, data: string): Promise<{ ok: boolean }> {
+    return this.request('term_input', { term_id: termId, data })
+  }
+
+  termResize(termId: string, cols: number, rows: number): Promise<{ ok: boolean }> {
+    return this.request('term_resize', { term_id: termId, cols, rows })
+  }
+
+  termClose(termId: string): Promise<{ closed: boolean }> {
+    return this.request('term_close', { term_id: termId })
+  }
+
+  listListeningPorts(): Promise<{ ports: ListeningPort[] }> {
+    return this.request('list_listening_ports')
   }
 
   onState(h: StateHandler): () => void {

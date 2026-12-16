@@ -192,6 +192,7 @@ except Exception as e:
     child.on('close', () => session.children.delete(child))
     session.wire = new RemoteWire(child, {
       onFrame: frame => this.onFrame?.(id, frame),
+      onTunnel: frame => this.onTunnel?.(id, frame),
       onClose: error => {
         const wasReady = Boolean(session.connection)
         session.connection = null
@@ -219,6 +220,17 @@ except Exception as e:
     const wire = this.sessions.get(id)?.wire
     if (!wire || wire.closed) return Promise.reject(Error('SSH 数据通道未连接。'))
     return wire.send(message)
+  }
+
+  requestConnected(id, message) {
+    const wire = this.sessions.get(id)?.wire
+    if (!wire || wire.closed) return Promise.reject(Error('SSH 数据通道未连接。'))
+    return wire.request(message)
+  }
+
+  isConnected(id) {
+    const session = this.sessions.get(id)
+    return Boolean(session?.connection && session?.wire && !session.wire.closed)
   }
 
   closeChannel(id, channel) {

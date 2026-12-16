@@ -102,6 +102,9 @@ class BroadcastHub(ResultDelivery):
         """连接断开时注销。"""
         self._channels.pop(channel, None)
 
+    def has_connections(self) -> bool:
+        return bool(self._channels)
+
     async def send_event(
         self,
         event_type: str,
@@ -257,6 +260,25 @@ class BroadcastHub(ResultDelivery):
             self._bg_flush_scheduled = False
         if self._bg_dirty:  # 窗口内又有新变更 → 补发一次，保证最终态送达
             self._schedule_bg_flush()
+
+    def on_term_output(self, term_id: str, seq: int, data: str) -> None:
+        spawn(
+            self.send_event(
+                ServerEvent.TERM_OUTPUT,
+                {"term_id": term_id, "seq": seq, "data": data},
+            )
+        )
+
+    def on_term_exit(self, term_id: str, exit_code: int) -> None:
+        spawn(
+            self.send_event(
+                ServerEvent.TERM_EXIT,
+                {"term_id": term_id, "exit_code": exit_code},
+            )
+        )
+
+    def on_ports_listening(self, ports: list[dict]) -> None:
+        spawn(self.send_event(ServerEvent.PORTS_LISTENING, {"ports": ports}))
 
 
 # 进程级单例：所有 channel 共享

@@ -37,6 +37,9 @@ class ServerEvent(StrEnum):
     ENV_PROGRESS = "env.progress"
     ENV_STATE = "env.state"
     AGENTS_CHANGED = "agents.changed"
+    TERM_OUTPUT = "term.output"
+    TERM_EXIT = "term.exit"
+    PORTS_LISTENING = "ports.listening"
 
 
 def _payload(evt: BridgeEvent) -> dict:

@@ -19,6 +19,9 @@ from pathlib import Path
 
 from lumi.remote.protocol import CHUNK_BYTES, PROTOCOL, FrameWriter, read_frame
 
+_TCP_CHUNK_BYTES = 32 * 1024
+_ALLOWED_TUNNEL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
 
 class PreviewFileTooLarge(ValueError):
     pass
@@ -85,6 +88,7 @@ class Client:
         self.opening: dict[str, asyncio.Task] = {}
         self.tasks: set[asyncio.Task] = set()
         self.uploads: dict = {}
+        self.tunnels: dict[str, dict] = {}
         self.file_lock = asyncio.Lock()
 
     async def open_session(self, message: dict) -> dict:
@@ -142,6 +146,113 @@ class Client:
         if upload is not None:
             upload["file"].close()
             shutil.rmtree(upload["path"].parent)
+
+    async def open_tunnel(self, message: dict) -> dict:
+        stream = str(message["stream"])
+        if not stream or stream in self.tunnels:
+            raise ValueError("Invalid or duplicate tunnel stream")
+        host = message.get("host") or "127.0.0.1"
+        if host not in _ALLOWED_TUNNEL_HOSTS:
+            raise ValueError("Tunnel host is restricted to loopback")
+        port = int(message["port"])
+        if not 1 <= port <= 65535:
+            raise ValueError("Invalid tunnel port")
+
+        targets = (
+            ("127.0.0.1", "::1") if host in {"127.0.0.1", "localhost"} else (host,)
+        )
+        last_err: Exception | None = None
+        reader: asyncio.StreamReader | None = None
+        writer: asyncio.StreamWriter | None = None
+        for target in targets:
+            try:
+                reader, writer = await asyncio.wait_for(
+                    asyncio.open_connection(target, port), timeout=5.0
+                )
+                break
+            except Exception as exc:
+                last_err = exc
+        if reader is None or writer is None:
+            raise ConnectionRefusedError(str(last_err or f"Cannot connect to {port}"))
+
+        in_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+        read_task = asyncio.create_task(self._pump_tunnel_read(stream, reader))
+        write_task = asyncio.create_task(
+            self._pump_tunnel_write(stream, writer, in_queue)
+        )
+        self.tunnels[stream] = {
+            "writer": writer,
+            "queue": in_queue,
+            "read_task": read_task,
+            "write_task": write_task,
+        }
+        return {"stream": stream}
+
+    async def _pump_tunnel_read(
+        self, stream: str, reader: asyncio.StreamReader
+    ) -> None:
+        try:
+            while True:
+                chunk = await reader.read(_TCP_CHUNK_BYTES)
+                if not chunk:
+                    with contextlib.suppress(ConnectionError):
+                        await self.output.send({"type": "tcp_eof", "stream": stream})
+                    break
+                await self.output.send(
+                    {
+                        "type": "tcp_data",
+                        "stream": stream,
+                        "data": base64.b64encode(chunk).decode("ascii"),
+                    }
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            with contextlib.suppress(ConnectionError):
+                await self.output.send({"type": "tcp_close", "stream": stream})
+
+    async def _pump_tunnel_write(
+        self,
+        stream: str,
+        writer: asyncio.StreamWriter,
+        in_queue: asyncio.Queue[bytes | None],
+    ) -> None:
+        try:
+            while True:
+                item = await in_queue.get()
+                if item is None:
+                    if writer.can_write_eof():
+                        writer.write_eof()
+                    break
+                writer.write(item)
+                await writer.drain()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await self.close_tunnel(stream, notify=True)
+
+    async def close_tunnel(self, stream: str, *, notify: bool = False) -> dict:
+        tunnel = self.tunnels.pop(stream, None)
+        if tunnel is None:
+            return {}
+        current = asyncio.current_task()
+        to_await = []
+        for key in ("read_task", "write_task"):
+            task = tunnel[key]
+            if task is not current:
+                if not task.done():
+                    task.cancel()
+                to_await.append(task)
+        writer: asyncio.StreamWriter = tunnel["writer"]
+        writer.close()
+        with contextlib.suppress(Exception):
+            await writer.wait_closed()
+        if to_await:
+            await asyncio.gather(*to_await, return_exceptions=True)
+        if notify:
+            with contextlib.suppress(ConnectionError):
+                await self.output.send({"type": "tcp_close", "stream": stream})
+        return {}
 
     def file_command(self, message: dict) -> dict:
         from lumi.gateway.uploads import MAX_UPLOAD_BYTES
@@ -212,6 +323,10 @@ class Client:
                 result = await self.close_session(message["channel"])
             elif op == "runtime":
                 result = runtime(self.data)
+            elif op == "tcp_open":
+                result = await self.open_tunnel(message)
+            elif op == "tcp_close":
+                result = await self.close_tunnel(str(message["stream"]))
             elif op.startswith("file_") or op.startswith("upload_"):
                 async with self.file_lock:
                     operation = asyncio.create_task(
@@ -258,10 +373,27 @@ class Client:
             await self.output.send({"type": "hello", **runtime(self.data)})
             while True:
                 message = await read_frame(self.reader)
-                if message.get("op") == "frame":
+                op = message.get("op")
+                if op == "frame":
                     session = self.sessions.get(message["channel"])
                     if session is not None:
                         await session.handle_frame(message["frame"])
+                elif op == "tcp_data":
+                    tunnel = self.tunnels.get(message.get("stream", ""))
+                    if tunnel is not None:
+                        tunnel["queue"].put_nowait(
+                            base64.b64decode(message["data"], validate=True)
+                        )
+                elif op == "tcp_eof":
+                    tunnel = self.tunnels.get(message.get("stream", ""))
+                    if tunnel is not None:
+                        tunnel["queue"].put_nowait(None)
+                elif op == "tcp_close" and "id" not in message:
+                    task = asyncio.create_task(
+                        self.close_tunnel(str(message.get("stream", "")))
+                    )
+                    self.tasks.add(task)
+                    task.add_done_callback(self.tasks.discard)
                 else:
                     task = asyncio.create_task(self.dispatch(message))
                     self.tasks.add(task)
@@ -272,6 +404,8 @@ class Client:
             for task in self.tasks:
                 task.cancel()
             await asyncio.gather(*self.tasks, return_exceptions=True)
+            for stream in list(self.tunnels):
+                await self.close_tunnel(stream)
             for channel in list(self.sessions):
                 await self.close_session(channel)
             for upload in list(self.uploads):

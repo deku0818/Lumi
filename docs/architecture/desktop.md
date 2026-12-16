@@ -45,7 +45,7 @@ Lumi 桌面应用（Electron + TS 前端）的内部实现。前端通过本地 
 
 连接时复用相同版本；远端发布版本较旧时，在 bootstrap 锁内先安装并确认目标版本，再停止旧服务、切换并验证新服务。版本按数字逐段比较，并在取得锁后再次检查；远端较新时提示更新桌面，不自动降级，无法比较的非正式版本也不自动切换。安装完成标记与实际包版本共同决定环境是否可复用，中途失败的安装会重试。安装失败不停止旧服务；切换失败时尝试恢复旧服务。服务重启会中断未完成任务，不具备跨进程自动续跑能力。PyPI 版本可用性只在桌面发布前检查；不可用时不上传桌面 Release 产物。运行时直接执行 uv 安装并返回原始错误，不额外请求 PyPI JSON API。本地运行未发布版本时也遵循同一安装规则。
 
-每台机器一条长连接 SSH 启动 `lumi.remote.attach`，将 stdin/stdout 原样转接 Unix socket。`remote-wire.cjs` 与 `lumi.remote.protocol` 使用 4 字节大端长度前缀的 JSON 帧，最大 16 MiB。传输握手协议为 1，包含实际运行版本、PID、数据目录与程序路径，桌面与远端版本必须相同；Gateway 业务协议仍为 2。通道 id 将控制连接和多会话复用在同一字节流中；`SshSocket` 让 renderer Gateway 继续使用既有 RPC、事件与断连续接语义。本地 sidecar 保持 WebSocket 接口。
+每台机器一条长连接 SSH 启动 `lumi.remote.attach`，将 stdin/stdout 原样转接 Unix socket。`remote-wire.cjs` 与 `lumi.remote.protocol` 使用 4 字节大端长度前缀的 JSON 帧，最大 16 MiB。传输握手协议为 1，包含实际运行版本、PID、数据目录与程序路径，桌面与远端版本必须相同；Gateway 业务协议仍为 2。通道 id 将控制连接、多会话与回环 TCP 端口转发流（`tcp_open` / `tcp_data` / `tcp_eof` / `tcp_close`，32 KiB 分片与 FIFO 背压）复用在同一字节流中；`SshSocket` 让 renderer Gateway 继续使用既有 RPC、事件与断连续接语义。本地 sidecar 保持 WebSocket 接口。
 
 renderer 导航、销毁或取消时释放其通道；活跃会话由既有 registry 暂存，重连按 thread 续接。SSH 断开不会停止远端常驻进程，也不自动重发副作用请求。上传与文件读取分块走同一通道，每块最多 1 MiB；断连清理未完成上传。`lumi-remote:` 协议以流方式提供主界面的远端预览与 Range 读取，子 frame 禁止调用。HTML 内容由主 frame 取回后在隔离 blob iframe 中显示。
 
@@ -331,7 +331,11 @@ macOS 关窗后应用驻留 Dock，sidecar 保持运行，Dock 唤起（activate
 
 左右栏的宽度分别保存，左栏也会记住开合状态。右栏每次启动时收起。右栏布局（`ToolDock`、`lib/dockLayout.ts`）由嵌套分栏和标签组组成。拖标签到中央合组，拖到边缘分栏；分隔线调节比例。拖动聊天区与右栏之间的分隔线，聊天区剩余不足 120 px 时整栏全屏，右栏不足 120 px 时自动收起。退出全屏或重新展开后恢复拖动前的分栏宽度。组内的全屏按钮仍可单独放大当前组。旧浮窗自动转为分栏。关闭最后一个工具标签会自动收起右栏，聊天区占回空间。可以从「模块」单独重新打开工具。布局保存到本机，文件和子代理数据随活动会话切换。窗口变窄时通过右栏开关切换阅读区。
 
-「活动」列出当前会话的子代理和后台 Bash，定时任务会话还保留执行记录。列表与详情可以并排，共用子代理订阅。没有活动时入口仍可打开。终端模块目前只显示尚未接入的状态。
+「活动」列出当前会话的子代理和后台 Bash，定时任务会话还保留执行记录。列表与详情可以并排，共用子代理订阅。没有活动时入口仍可打开。
+
+「终端」（`TerminalPanel` + `lumi/gateway/terminal_rpc.py`）在本地 sidecar 与远端常驻 `daemon` 上共用同一套 PTY 管理：POSIX 使用标准库 `pty` + `TIOCSWINSZ`，Windows 使用原生 `ctypes` ConPTY，前端按需懒加载 `xterm.js`；终端实例按机器与项目目录归属，维护 128 KiB 单调字节偏移环形缓冲，支持多标签、复制粘贴、尺寸跟随与切会话/重连无损续接，子进程自然退出后自动回收实例。
+
+「端口」（`PortsPanel` + `electron/port-forward.cjs` + `lumi/gateway/ports_rpc.py`）作为右栏一级模块展示活跃转发数角标，以机器维度管理 SSH 端口转发：主进程在本地 `127.0.0.1` 建立监听（端口冲突或特权端口受限时自动顺延）并经现有 SSH 数据通道桥接远端回环端口；连接就绪后的首份远端监听快照（Linux 直读 `/proc/net/tcp[6]` 与 `/proc/<pid>/cmdline`，macOS 经 `lsof + ps`）记为基线并作为内联添加的快捷候选，后续新增 `< 32768` 监听端口自动开启转发、进程退出后自动清理；手动添加的规则与自动转发开关按机器持久化在 `port-forwards.json`，远端未监听时保持待命态，渲染进程重载不重置当次连接基线。
 
 ## 应用内更新
 
@@ -355,6 +359,7 @@ macOS 关窗后应用驻留 Dock，sidecar 保持运行，Dock 唤起（activate
 | 文件 | 职责 |
 |---|---|
 | `desktop/electron/main.cjs` | sidecar 生命周期、窗口、端口分配 |
+| `desktop/electron/port-forward.cjs` | 按机器管理 SSH 本地 `127.0.0.1` 端口转发、基线过滤、冲突顺延与持久化 |
 | `desktop/electron/updater.cjs` | 应用内更新状态机（Win/Linux 全自动、macOS 半自动） |
 | `desktop/src/{update.ts,components/AboutPanel.tsx}` | 更新状态订阅 hook + 设置→关于面板 |
 | `desktop/src/gateway.ts` | 本地 WebSocket / SSH JSON-RPC 客户端，负责请求、握手和指数退避；`rebase` 更新连接信息，`wake` 恢复已耗尽重试的连接 |
@@ -373,6 +378,7 @@ macOS 关窗后应用驻留 Dock，sidecar 保持运行，Dock 唤起（activate
 | `desktop/src/components/CronPage.tsx` | 定时任务管理页 + 执行记录模块（`RunsSection`） |
 | `desktop/src/components/RightRail.tsx` | 活动区共用的可折叠模块卡 `RailSection` |
 | `desktop/src/components/PreviewWindow.tsx` | 多文件预览、项目目录与文件操作菜单 |
+| `desktop/src/components/{TerminalPanel,PortsPanel}.tsx` | 右栏交互式终端（懒加载 `xterm.js` 多标签）与 SSH 端口转发单行表格面板 |
 | `desktop/src/lib/previewState.ts` | 文件去重、相邻 tab 选择与会话隔离状态 |
 | `desktop/src/components/BgTasksDrawer.tsx` | 后台任务模块（`BgTasksSection`，运行中卡片 + 已完成折叠组） |
 | `desktop/src/components/{ProjectsPage,DirBrowser}.tsx` | 项目管理页 + 目录浏览（新建项目） |
@@ -381,6 +387,7 @@ macOS 关窗后应用驻留 Dock，sidecar 保持运行，Dock 唤起（activate
 | `lumi/gateway/projects.py` | 项目清单持久化（`~/.lumi/lumi.json` 的 `projects` 分区） |
 | `lumi/gateway/protocol.py` | BridgeEvent → wire 序列化 |
 | `lumi/gateway/cron_rpc.py` | 定时任务 RPC 方法实现 |
+| `lumi/gateway/{terminal_rpc,ports_rpc}.py` | 跨平台 PTY 终端管理（环形缓冲续接）与本机监听端口探测推送 |
 | `lumi/gateway/broadcast.py` | 进程级广播中枢 `BroadcastHub`（含 cron 结果投递通道） |
 | `lumi/gateway/bridge/core.py` | LangGraph ↔ 前端中立桥接层 |
 | `lumi/models/provider_store.py` | 模型供应商 profile 持久化（`~/.lumi/lumi.json` 的 `providers` 分区） |
