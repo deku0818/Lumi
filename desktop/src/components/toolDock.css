@@ -103,7 +103,7 @@
     border: 1px solid var(--color-line);
     border-radius: 6px;
     padding: 5px 10px;
-    font-size: 12px;
+    font-size: var(--fs-ui);
     box-shadow: var(--shadow-card);
   }
   &.is-dragging .tool-content {
@@ -122,7 +122,7 @@
     min-height: 25px;
     padding: 3px 6px;
     border-radius: 5px;
-    font-size: 14px;
+    font-size: var(--fs-ui);
     color: var(--color-muted);
     white-space: nowrap;
     user-select: none;
@@ -138,7 +138,7 @@
     font-weight: 600;
   }
   .tool-tabs small {
-    font-size: 10px;
+    font-size: var(--fs-meta);
   }
   .tool-content {
     display: flex;
@@ -164,7 +164,7 @@
   padding: 15px;
   gap: 9px;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   text-align: center;
 }
 .dock-activity-list {
@@ -217,7 +217,7 @@
   gap: 4px;
   padding: 0 7px 0 12px;
   border-bottom: 1px solid var(--color-line);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .file-path-bar > span {
   flex: 1;
@@ -244,7 +244,7 @@
   gap: 1px;
 }
 .source-actions small {
-  font-size: 10px;
+  font-size: var(--fs-meta);
 }
 .file-preview-empty {
   display: flex;
@@ -259,13 +259,13 @@
   color: var(--color-muted);
 }
 .file-preview-empty strong {
-  font-size: 15px;
+  font-size: var(--fs-body);
   font-weight: 550;
   color: var(--color-ink);
 }
 .file-preview-empty p {
   max-width: 250px;
-  font-size: 13px;
+  font-size: var(--fs-ui);
   line-height: 1.6;
 }
 .tree-side,
@@ -351,7 +351,7 @@
   flex: 1 1 auto;
   min-width: 36px;
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   text-align: left;
 }
 .project-file-results [role='option'] > span:first-of-type {
@@ -362,7 +362,7 @@
   height: 100%;
   overflow: auto;
   padding: 5px 6px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .project-file-tree strong {
   gap: 7px;
@@ -409,7 +409,7 @@
   gap: 6px;
   padding: 6px 8px;
   font:
-    13px/1.5 ui-monospace,
+    var(--fs-ui)/1.5 ui-monospace,
     monospace;
   background: var(--color-panel);
   border: 1px solid var(--color-line);
@@ -441,7 +441,7 @@
 }
 .file-source {
   font:
-    14px/1.75 ui-monospace,
+    var(--fs-body)/1.75 ui-monospace,
     monospace;
   padding: 10px 0;
 }

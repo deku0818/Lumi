@@ -191,7 +191,7 @@ export function SshHostForm({ initial, onClose, onConnected, continueLabel }: Ss
         <div className="ssh-host-list-title"><span>{t('ssh.localHosts')}</span><Button variant="ghost" size="icon-xs" onClick={() => void loadHosts()} aria-label={t('ssh.refresh')}><RefreshCw size={13} /></Button></div>
         <MenuSearch value={search} onChange={e => setSearch(e.target.value)} placeholder={t('ssh.search')} aria-label={t('ssh.search')} />
         <ScrollFade className="ssh-host-scroll">{hosts.filter(item => item.alias.toLowerCase().includes(search.toLowerCase())).map(item => <button key={item.alias} className={'ssh-host-option ' + (host === item.alias && source === 'config' ? 'selected' : '')} onClick={() => { updateFields({ host: item.alias }); setSource('config') }}><Server size={14} /><span>{item.alias}</span>{host === item.alias && source === 'config' && <Check size={13} />}</button>)}</ScrollFade>
-        {!hosts.length && <p className="text-[11px] text-muted-foreground px-2 py-3">{t('ssh.emptyConfig')}</p>}
+        {!hosts.length && <p className="text-meta text-muted-foreground px-2 py-3">{t('ssh.emptyConfig')}</p>}
         <button className={'ssh-host-option ssh-manual ' + (source === 'manual' ? 'selected' : '')} onClick={() => setSource('manual')}><Plus size={14} /><span>{t('ssh.manual')}</span></button>
       </aside>
       <div className="ssh-config-detail">
@@ -204,10 +204,10 @@ export function SshHostForm({ initial, onClose, onConnected, continueLabel }: Ss
         {auth === 'config' && <div className="ssh-auth-hint"><KeyRound size={15} /><div><strong>{t('ssh.existingIdentity')}</strong><p>{t('ssh.existingIdentityHint')}</p></div></div>}
         {auth === 'password' && <div className="ssh-auth-hint"><ShieldCheck size={15} /><p>{t('ssh.passwordOnConnect')}</p></div>}
         {auth === 'file' && <><Field label={t('ssh.keyFile')}><div className="flex gap-2"><TextInput value={identityFile} onChange={e => updateFields({ identityFile: e.target.value })} /><Button variant="outline" onClick={() => void window.lumi.ssh.pickKey().then(file => { if (file) updateFields({ identityFile: file }) })}>{t('ssh.browse')}</Button></div></Field></>}
-        {auth === 'paste' && <><Field label={t('ssh.privateKey')}><textarea value={privateKey} onChange={e => updateCredentials({ privateKey: e.target.value })} autoComplete="off" spellCheck={false} className="ssh-key-input" /></Field><label className="flex items-center gap-2 text-[11px] text-muted-foreground"><input type="checkbox" checked={keepKey} onChange={e => updateCredentials({ keepKey: e.target.checked })} />{t('ssh.keepKey')}</label></>}
+        {auth === 'paste' && <><Field label={t('ssh.privateKey')}><textarea value={privateKey} onChange={e => updateCredentials({ privateKey: e.target.value })} autoComplete="off" spellCheck={false} className="ssh-key-input" /></Field><label className="flex items-center gap-2 text-meta text-muted-foreground"><input type="checkbox" checked={keepKey} onChange={e => updateCredentials({ keepKey: e.target.checked })} />{t('ssh.keepKey')}</label></>}
         {(auth === 'file' || auth === 'paste') && <Field label={t('ssh.passphrase')}><TextInput type="password" value={passphrase} onChange={e => updateCredentials({ passphrase: e.target.value })} autoComplete="off" /></Field>}
         <details className="ssh-advanced"><summary>{t('ssh.loginSettings')}</summary><div className="flex gap-3"><Field label={t('ssh.user')}><TextInput value={user} onChange={e => updateFields({ user: e.target.value })} placeholder={t('ssh.inherit')} /></Field><Field label={t('ssh.port')}><TextInput type="number" min={1} max={65535} value={port} onChange={e => updateFields({ port: e.target.value })} placeholder={t('ssh.inherit')} /></Field></div><Field label={t('ssh.dataDir')} hint={t('ssh.dataDirHint')}><TextInput value={dataDir} onChange={e => updateFields({ dataDir: e.target.value })} placeholder="~/.lumi" /></Field></details>
-        {error && <p role="alert" className="text-xs text-error">{error}</p>}
+        {error && <p role="alert" className="text-ui text-error">{error}</p>}
       </div>
     </div>}
   </FormModal>

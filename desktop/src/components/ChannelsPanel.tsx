@@ -201,14 +201,14 @@ export function ChannelsPanel({
           {/* 新建机器人（每个项目一个，项目在表单里选，已占用的置灰） */}
           <button
             onClick={() => setEditing(emptyFeishu(t))}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-separator px-3 py-2.5 text-xs text-muted-foreground transition hover:border-muted-foreground hover:text-ink"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-separator px-3 py-2.5 text-ui text-muted-foreground transition hover:border-muted-foreground hover:text-ink"
           >
             <Plus size={13} />
             {t('channels.newBot')}
           </button>
           {/* 列表态操作（开关翻转等）被后端拒绝时的原因；表单内的错误在弹窗脚部显示 */}
           {saveError && !editing && (
-            <div className="text-[11px] text-error">{saveError}</div>
+            <div className="text-meta text-error">{saveError}</div>
           )}
 
           {/* 企业微信（即将支持） */}
@@ -295,7 +295,7 @@ function ChannelCard({
         <>
           <StatusDot tone={STATE_TONE[state] ?? 'idle'} pulse={state === 'connecting'} />
           <span
-            className={`shrink-0 text-[11px] font-normal ${state === 'error' ? 'text-error' : 'text-muted-foreground'}`}
+            className={`shrink-0 text-meta font-normal ${state === 'error' ? 'text-error' : 'text-muted-foreground'}`}
           >
             {t(`channels.status.${state}`)}
           </span>
@@ -436,9 +436,9 @@ function FeishuForm({
           {t('common.delete')}
         </Button>
       )}
-      {!cfg.workspace && <div className="text-[11px] text-error">{t('channels.bindFirst')}</div>}
+      {!cfg.workspace && <div className="text-meta text-error">{t('channels.bindFirst')}</div>}
       {saveError && (
-        <div className="min-w-0 truncate text-[11px] text-error" title={saveError}>
+        <div className="min-w-0 truncate text-meta text-error" title={saveError}>
           {saveError}
         </div>
       )}
@@ -478,11 +478,11 @@ function FeishuForm({
                 <Send size={16} />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm">{cfg.name}</div>
-                <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{cfg.app_id}</div>
+                <div className="truncate text-body">{cfg.name}</div>
+                <div className="mt-0.5 truncate font-mono text-meta text-muted-foreground">{cfg.app_id}</div>
               </div>
               {!connecting && (
-                <Button variant="outline" size="sm" className="h-8 shrink-0 text-[11px]" onClick={() => register.start()}>
+                <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => register.start()}>
                   {t('channels.scan.switch')}
                 </Button>
               )}
@@ -494,10 +494,10 @@ function FeishuForm({
             <div className="flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-3">
               <QrCode size={18} className="shrink-0 text-primary" />
               <div className="min-w-0 flex-1">
-                <div className="text-xs">{t('channels.scan.title')}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">{t('channels.scan.desc')}</div>
+                <div className="text-ui">{t('channels.scan.title')}</div>
+                <div className="mt-0.5 text-meta text-muted-foreground">{t('channels.scan.desc')}</div>
               </div>
-              <Button size="sm" className="h-8 shrink-0 text-[11px]" onClick={() => register.start()}>
+              <Button size="sm" className="h-8 shrink-0" onClick={() => register.start()}>
                 {t('channels.scan.start')}
               </Button>
             </div>
@@ -617,7 +617,7 @@ function FeishuForm({
         >
           <Field label={<span className="flex items-center justify-between gap-2">
             {t('channels.dreamTime')}
-            <span className="text-[10px]">{t('channels.dreamServerTime')}</span>
+            <span className="text-meta">{t('channels.dreamServerTime')}</span>
           </span>} hint={t('channels.dreamTimeHint')}>
             <TextInput
               type="time"
@@ -688,30 +688,30 @@ function MinutesPanel({ diagnosis, gw, config }: {
         <span className="flex shrink-0 gap-1" aria-hidden="true">
           {['bg-success', checking ? 'bg-success' : failed ? 'bg-error' : 'bg-primary', 'bg-separator', 'bg-separator'].map((color, i) => <i key={i} className={cn('size-[5px] rounded-full', color)} />)}
         </span>
-        {!checking && <button onClick={auth.cancel} className="text-[11px] text-muted-foreground hover:text-ink">{t('common.cancel')}</button>}
+        {!checking && <button onClick={auth.cancel} className="text-meta text-muted-foreground hover:text-ink">{t('common.cancel')}</button>}
       </div>
       <div className="border-t border-line/50 px-3 pb-2.5">
-        <div className="flex items-center gap-2.5 py-2 text-xs"><StatusDot tone="ok" />lark-cli {t('channels.auth.installed')}</div>
+        <div className="flex items-center gap-2.5 py-2 text-ui"><StatusDot tone="ok" />lark-cli {t('channels.auth.installed')}</div>
         <div className="flex items-start gap-2.5 border-t border-line/55 py-2">
           <span className="mt-1.5"><StatusDot tone={checking ? 'ok' : failed ? 'error' : 'warn'} /></span>
           <div className="min-w-0 flex-1">
-            <div className="text-xs">{t(checking ? 'channels.auth.authorized' : 'channels.auth.user')}</div>
+            <div className="text-ui">{t(checking ? 'channels.auth.authorized' : 'channels.auth.user')}</div>
             {state.phase === 'restricted' && (
               <div className="mt-2">
-                <p className="text-[11px] text-muted-foreground">{t('channels.auth.restrictedHint')}</p>
+                <p className="text-meta text-muted-foreground">{t('channels.auth.restrictedHint')}</p>
                 <div className="mt-3 rounded-lg border border-line bg-primary/5 p-3">
-                  <div className="text-xs">{t('channels.auth.allowTitle', { name: config.name })}</div>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{t('channels.auth.allowHint')}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{t('channels.auth.allowScope')}</p>
+                  <div className="text-ui">{t('channels.auth.allowTitle', { name: config.name })}</div>
+                  <p className="mt-1 text-meta text-muted-foreground">{t('channels.auth.allowHint')}</p>
+                  <p className="mt-1 text-meta text-muted-foreground">{t('channels.auth.allowScope')}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Button size="sm" className="h-8 text-[11px]" onClick={auth.allow}>{t('channels.auth.allow')}</Button>
-                    <Button variant="outline" size="sm" className="h-8 text-[11px]" onClick={auth.cancel}>{t('channels.auth.later')}</Button>
+                    <Button size="sm" className="h-8" onClick={auth.allow}>{t('channels.auth.allow')}</Button>
+                    <Button variant="outline" size="sm" className="h-8" onClick={auth.cancel}>{t('channels.auth.later')}</Button>
                   </div>
                 </div>
               </div>
             )}
-            {state.phase === 'applying' && <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground"><Loading />{t('channels.auth.applyingHint')}</div>}
-            {state.phase === 'preparing' && <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground"><Loading />{t('channels.auth.preparingQr')}</div>}
+            {state.phase === 'applying' && <div className="mt-3 flex items-center gap-2 text-meta text-muted-foreground"><Loading />{t('channels.auth.applyingHint')}</div>}
+            {state.phase === 'preparing' && <div className="mt-3 flex items-center gap-2 text-meta text-muted-foreground"><Loading />{t('channels.auth.preparingQr')}</div>}
             {state.phase === 'waiting' && (
               <div className="mt-3">
                 <ScanCard
@@ -725,8 +725,8 @@ function MinutesPanel({ diagnosis, gw, config }: {
             )}
             {(state.phase === 'error' || state.phase === 'expired') && (
               <div className="mt-1">
-                <p role={failed ? 'alert' : undefined} className={cn('break-words text-[11px]', failed ? 'text-error' : 'text-muted-foreground')}>{state.phase === 'error' ? state.message : t('channels.auth.expiredHint')}</p>
-                <Button size="sm" className="mt-2 h-8 text-[11px]" onClick={auth.start}>{t(failed ? 'channels.auth.retry' : 'channels.auth.refresh')}</Button>
+                <p role={failed ? 'alert' : undefined} className={cn('break-words text-meta', failed ? 'text-error' : 'text-muted-foreground')}>{state.phase === 'error' ? state.message : t('channels.auth.expiredHint')}</p>
+                <Button size="sm" className="mt-2 h-8" onClick={auth.start}>{t(failed ? 'channels.auth.retry' : 'channels.auth.refresh')}</Button>
               </div>
             )}
           </div>
@@ -734,8 +734,8 @@ function MinutesPanel({ diagnosis, gw, config }: {
         {['scope', 'subscription'].map((key) => (
           <div key={key} className="flex items-start gap-2.5 border-t border-line/55 py-2">
             <span className="mt-1.5"><StatusDot tone="idle" /></span>
-            <div><div className="text-xs text-muted-foreground">{t(`channels.auth.${key}`)}</div>
-              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+            <div><div className="text-ui text-muted-foreground">{t(`channels.auth.${key}`)}</div>
+              <div className="mt-0.5 flex items-center gap-2 text-meta text-muted-foreground">
                 {checking && key === 'scope' && <Loading />}
                 {t(checking && key === 'scope' ? 'channels.auth.checkingHint' : `channels.auth.after.${key}`)}
               </div>
@@ -809,7 +809,7 @@ function CheckPanel({
         <div className={diagRow}>
           <StatusDot tone="error" />
           <span className="flex-1 text-error">{t('channels.diagError', { error })}</span>
-          <button onClick={run} className="text-[11px] text-muted-foreground hover:text-ink">
+          <button onClick={run} className="text-meta text-muted-foreground hover:text-ink">
             {t('common.retry')}
           </button>
         </div>
@@ -820,7 +820,7 @@ function CheckPanel({
     return (
       <button
         onClick={run}
-        className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted-foreground hover:text-ink"
+        className="rounded-lg border border-line bg-surface px-3 py-2 text-ui text-muted-foreground hover:text-ink"
       >
         {t('channels.check', { subject })}
       </button>
@@ -854,7 +854,7 @@ function CheckPanel({
             e.stopPropagation()
             run()
           }}
-          className="shrink-0 text-[11px] text-muted-foreground hover:text-ink"
+          className="shrink-0 text-meta text-muted-foreground hover:text-ink"
         >
           {t('channels.recheck')}
         </button>
@@ -885,7 +885,7 @@ function CheckPanel({
               <div key={c.key}>
                 {/* 分组标签：仅在组名与上一项不同处插入（本地环境 / 机器人接入） */}
                 {c.group && c.group !== checks[i - 1]?.group && (
-                  <div className="flex items-center gap-2 pt-2 pb-0.5 text-[10.5px] tracking-wide text-muted-foreground">
+                  <div className="flex items-center gap-2 pt-2 pb-0.5 text-meta tracking-wide text-muted-foreground">
                     {c.group}
                     <span className="h-px flex-1 bg-line/45" />
                   </div>
@@ -917,7 +917,7 @@ function DiagShell({ bar, children }: { bar: string; children: React.ReactNode }
     </div>
   )
 }
-const diagRow = 'flex items-center gap-2.5 px-3 py-2.5 text-xs'
+const diagRow = 'flex items-center gap-2.5 px-3 py-2.5 text-ui'
 
 // 三色语义的成套配色（顶条 / 头行文字 / 缩略小点）；语义本身由后端定（DiagnoseCheck.tone）。
 // warn 文字刻意用 ink 而非金：头行是整句话，金字大段可读性差。点本体恒走 kit 的 StatusDot
@@ -951,17 +951,17 @@ function CheckRow({
         <StatusDot tone={progress ? 'warn' : check.tone} />
       </span>
       <div className="flex-1 min-w-0">
-        <div className={check.tone === 'error' && !progress ? 'text-xs text-error' : 'text-xs'}>{check.name}</div>
+        <div className={check.tone === 'error' && !progress ? 'text-ui text-error' : 'text-ui'}>{check.name}</div>
         {progress && <ProgressBar progress={progress} className="mt-1" />}
         {(check.detail || check.emphasis) && (
-          <div className="text-[11px] text-muted-foreground mt-0.5 break-words">
+          <div className="text-meta text-muted-foreground mt-0.5 break-words">
             {check.detail}
             {/* 加粗项是这行里用户唯一需要据以决策的信息（如哪些功能不可用） */}
             {check.emphasis && <strong className="text-ink">{check.emphasis}</strong>}
           </div>
         )}
         {check.fix_cmd && !(check.fix_auth && onAuthorize) && (
-          <div className="mt-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-[11px] select-all overflow-x-auto whitespace-nowrap">
+          <div className="mt-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-meta select-all overflow-x-auto whitespace-nowrap">
             {check.fix_cmd}
           </div>
         )}
@@ -970,14 +970,14 @@ function CheckRow({
           <FixLink href={check.fix_url}>{t('channels.openPlatform')}</FixLink>
         )}
         {check.fix_note && !grant && (
-          <div className="text-[11px] text-muted-foreground mt-1">{check.fix_note}</div>
+          <div className="text-meta text-muted-foreground mt-1">{check.fix_note}</div>
         )}
         {check.fix_auth && check.key === 'scope' && onAuthorize && (
           <div className="mt-2 flex flex-wrap gap-2">
-            {check.fix_url && <Button asChild variant="outline" size="sm" className="h-8 text-[11px]">
+            {check.fix_url && <Button asChild variant="outline" size="sm" className="h-8">
               <a href={check.fix_url} target="_blank" rel="noreferrer">{t('channels.openPlatform')}</a>
             </Button>}
-            <Button size="sm" className="h-8 text-[11px]" onClick={onAuthorize}>
+            <Button size="sm" className="h-8" onClick={onAuthorize}>
               {t('channels.auth.reauthorize')}
             </Button>
           </div>
@@ -992,13 +992,13 @@ function CheckRow({
         )}
       </div>
       {check.fix_auth && check.key === 'auth' && onAuthorize && (
-        <Button size="sm" className="mt-0.5 h-8 shrink-0 text-[11px]" onClick={onAuthorize}>
+        <Button size="sm" className="mt-0.5 h-8 shrink-0" onClick={onAuthorize}>
           {t('channels.auth.start')}
         </Button>
       )}
       {/* 就地修复按钮：一键安装（cli / 技能包），进行中由上方进度条替代 */}
       {fixAction && check.tone !== 'ok' && !progress && onFix && (
-        <Button size="sm" className="mt-0.5 h-6 px-2.5 text-[11px]" onClick={() => onFix(fixAction)}>
+        <Button size="sm" className="mt-0.5 h-6 px-2.5 text-meta" onClick={() => onFix(fixAction)}>
           {t('channels.install')}
         </Button>
       )}
@@ -1008,7 +1008,7 @@ function CheckRow({
 
 // 修复入口的金字淡底胶囊：外链（去开放平台）与面板跳转（去「环境」）共用一副皮
 const fixLinkClass =
-  'mt-1.5 inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] text-primary hover:bg-primary/20'
+  'mt-1.5 inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1 text-meta text-primary hover:bg-primary/20'
 function FixLink({ href, onClick, children }: { href?: string; onClick?: () => void; children: ReactNode }) {
   return href ? (
     <a href={href} target="_blank" rel="noreferrer" className={fixLinkClass}>
@@ -1037,17 +1037,17 @@ function ScanCard({ qrCode, url, expiresAt, title, hint, onCancel }: {
     <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-surface/60 p-3">
       <img src={qrCode} alt={title} className="size-32 shrink-0 rounded-lg bg-white p-2" />
       <div className="min-w-0 flex-1 basis-40">
-        <div className="text-xs font-semibold">{title}</div>
-        <p className="mt-1 mb-2 text-[11px] text-muted-foreground">{hint}</p>
+        <div className="text-ui font-semibold">{title}</div>
+        <p className="mt-1 mb-2 text-meta text-muted-foreground">{hint}</p>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm" className="h-8 text-[11px]">
+          <Button asChild variant="outline" size="sm" className="h-8">
             <a href={url} target="_blank" rel="noreferrer">{t('channels.scan.browser')}</a>
           </Button>
           {onCancel && (
-            <Button variant="ghost" size="sm" className="h-8 text-[11px]" onClick={onCancel}>{t('common.cancel')}</Button>
+            <Button variant="ghost" size="sm" className="h-8" onClick={onCancel}>{t('common.cancel')}</Button>
           )}
         </div>
-        <div className="mt-2 text-[11px] text-muted-foreground">{t('channels.auth.expires', { time })}</div>
+        <div className="mt-2 text-meta text-muted-foreground">{t('channels.auth.expires', { time })}</div>
       </div>
     </div>
   )
@@ -1060,7 +1060,7 @@ function ScanFlow({ register }: { register: Register }) {
   const { state } = register
   if (state.phase === 'idle') return null
   if (state.phase === 'preparing')
-    return <div className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground"><Loading />{t('channels.scan.preparing')}</div>
+    return <div className="flex items-center gap-2 py-1 text-meta text-muted-foreground"><Loading />{t('channels.scan.preparing')}</div>
   if (state.phase === 'waiting')
     return (
       <ScanCard
@@ -1075,11 +1075,11 @@ function ScanFlow({ register }: { register: Register }) {
   const failed = state.phase === 'error'
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span role={failed ? 'alert' : undefined} className={cn('min-w-0 break-words text-[11px]', failed ? 'text-error' : 'text-muted-foreground')}>
+      <span role={failed ? 'alert' : undefined} className={cn('min-w-0 break-words text-meta', failed ? 'text-error' : 'text-muted-foreground')}>
         {failed ? state.message : t(`channels.scan.${state.phase}`)}
       </span>
-      <Button size="sm" className="h-8 shrink-0 text-[11px]" onClick={register.retry}>{t('channels.scan.retry')}</Button>
-      <Button variant="ghost" size="sm" className="h-8 shrink-0 text-[11px]" onClick={register.cancel}>{t('common.cancel')}</Button>
+      <Button size="sm" className="h-8 shrink-0" onClick={register.retry}>{t('channels.scan.retry')}</Button>
+      <Button variant="ghost" size="sm" className="h-8 shrink-0" onClick={register.cancel}>{t('common.cancel')}</Button>
     </div>
   )
 }
@@ -1091,7 +1091,7 @@ function GrantFix({ register, appId }: { register: Register; appId: string }) {
       {register.mode === 'grant' ? (
         <ScanFlow register={register} />
       ) : (
-        <Button size="sm" className="h-8 text-[11px]" onClick={() => register.start(appId)}>{t('channels.scan.grant')}</Button>
+        <Button size="sm" className="h-8" onClick={() => register.start(appId)}>{t('channels.scan.grant')}</Button>
       )}
     </div>
   )

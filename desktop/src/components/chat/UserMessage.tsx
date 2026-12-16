@@ -12,7 +12,7 @@ const PHOTO_SLOTS = 3
 type Preview = { kind: 'text' } | { kind: 'images'; startIndex: number }
 
 function FileChip({ file }: { file: AttachedFile }) {
-  return <span title={file.path} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs text-ink">
+  return <span title={file.path} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-ui text-ink">
     <FileText size={12} className="shrink-0 text-primary" />
     <span className="max-w-52 truncate">{file.name}</span>
   </span>
@@ -41,7 +41,7 @@ function PhotoThumb({ photo, compact, more, onOpen }: {
     className={`${box} ${hover} cursor-zoom-in`}
   >
     {thumbnail}
-    {more > 0 && <span className="absolute inset-0 grid place-items-center bg-black/70 text-sm font-semibold text-white" aria-hidden>+{more}</span>}
+    {more > 0 && <span className="absolute inset-0 grid place-items-center bg-black/70 text-body font-semibold text-white" aria-hidden>+{more}</span>}
   </button>
 }
 
@@ -70,11 +70,11 @@ function MessageText({ text, landed, onOpen }: {
     {truncated && (
       <button
         type="button" aria-haspopup="dialog" onClick={onOpen}
-        className="mt-1 flex w-full items-center gap-2 whitespace-normal py-1 text-left text-xs text-muted-foreground hover:text-ink"
+        className="mt-1 flex w-full items-center gap-2 whitespace-normal py-1 text-left text-ui text-muted-foreground hover:text-ink"
       >
         <TextAlignStart size={13} className="shrink-0" />
         <span className="font-semibold text-ink">{t('chat.viewMessage')}</span>
-        <span className="text-[11px]">{t('chat.characterCount', { n: [...text].length })}</span>
+        <span className="text-meta">{t('chat.characterCount', { n: [...text].length })}</span>
         <ExternalLink size={13} className="ml-auto shrink-0" />
       </button>
     )}
@@ -106,7 +106,7 @@ export function UserMessage({ item, arriving, fileSrc, onOpenFile }: {
 
   return <div className={`flex flex-col items-end gap-1.5 ${arriving ? 'user-arrive' : ''}`}>
     {(item.sender || item.ts) && (
-      <div className="pr-1.5 text-[10.5px] text-muted-foreground/75">
+      <div className="pr-1.5 text-meta text-muted-foreground/75">
         {item.sender}
         {item.ts ? `${item.sender ? ' · ' : ''}${msgTime(item.ts)}` : ''}
       </div>

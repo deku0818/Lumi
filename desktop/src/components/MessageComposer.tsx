@@ -162,13 +162,13 @@ export const MessageComposer = memo(function MessageComposer({
             {chat.pending.map((p) => (
               <div
                 key={p.id}
-                className="interject-chip subtool-enter flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs"
+                className="interject-chip subtool-enter flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-ui"
               >
                 <span className="lumi-orb lumi-orb-sm" />
                 <span className="min-w-0 flex-1 truncate text-ink">
                   {p.text || (p.quotes?.length && t('quotes.count', { n: p.quotes.length })) || p.files?.map((f) => f.name).join(', ') || t('composer.pendingImage')}
                 </span>
-                <span className="shrink-0 text-[10.5px] text-muted-foreground">
+                <span className="shrink-0 text-meta text-muted-foreground">
                   {t('composer.pending')}
                 </span>
                 <button
@@ -198,7 +198,7 @@ export const MessageComposer = memo(function MessageComposer({
                 ) : (
                   <>
                     <FileText size={15} className="shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 truncate text-xs text-ink">{attachment.name}</span>
+                    <span className="min-w-0 truncate text-ui text-ink">{attachment.name}</span>
                   </>
                 )}
                 <button
@@ -272,7 +272,7 @@ export const MessageComposer = memo(function MessageComposer({
                 aria-label={t('composer.send')}
                 className="rounded-full"
               >
-                <span className="text-lg leading-none">↑</span>
+                <span className="text-body leading-none">↑</span>
               </Button>
             )}
           </div>

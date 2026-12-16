@@ -98,9 +98,9 @@ export function StatusIndicator({
           {variant === 'orbit' && <><i className="lumi-orbit-particle" /><i className="lumi-orbit-particle lumi-orbit-particle-inner" /></>}
         </span>
         <span className="min-w-0 truncate" title={label}>{label}</span>
-        {running && sec > 0 && <span className="shrink-0 whitespace-nowrap text-xs opacity-60 tabular-nums">· {fmtDuration(sec)}</span>}
+        {running && sec > 0 && <span className="shrink-0 whitespace-nowrap text-meta opacity-60 tabular-nums">· {fmtDuration(sec)}</span>}
         {backgroundCount > 0 && onOpenTasks && (
-          <button onClick={onOpenTasks} className="text-xs text-primary hover:underline">{t('bg.title')} · {backgroundCount}</button>
+          <button onClick={onOpenTasks} className="text-meta text-primary hover:underline">{t('bg.title')} · {backgroundCount}</button>
         )}
         {thinking && (
           <button
@@ -119,7 +119,7 @@ export function StatusIndicator({
       <Fold open={thinking && open}>
         <pre
           ref={boxRef}
-          className="text-xs mt-1.5 ml-6 px-3 py-2 rounded-lg bg-surface/60 border border-line/60 overflow-auto max-h-28 whitespace-pre-wrap text-muted-foreground/90 leading-relaxed"
+          className="text-meta mt-1.5 ml-6 px-3 py-2 rounded-lg bg-surface/60 border border-line/60 overflow-auto max-h-28 whitespace-pre-wrap text-muted-foreground/90 leading-relaxed"
         >
           {thinkingText}
         </pre>
@@ -163,7 +163,7 @@ export const ItemView = memo(function ItemView({
     )
   }
   return (
-    <div className="selectable flex items-start gap-2 text-sm text-error/80 bg-error/5 rounded-xl px-3.5 py-2.5">
+    <div className="selectable flex items-start gap-2 text-body text-error/80 bg-error/5 rounded-xl px-3.5 py-2.5">
       <span className="lumi-orb lumi-orb-error mt-1" /><span>{item.text}</span>
     </div>
   )

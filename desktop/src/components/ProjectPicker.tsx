@@ -96,7 +96,7 @@ export function ProjectPicker({
             type="button"
             title={value}
             className={cn(
-              'group flex shrink-0 items-center gap-2 rounded-lg border bg-surface px-2.5 py-1.5 text-left text-xs outline-none transition data-[state=open]:border-primary',
+              'group flex shrink-0 items-center gap-2 rounded-lg border bg-surface px-2.5 py-1.5 text-left text-ui outline-none transition data-[state=open]:border-primary',
               missing ? 'border-error/60 text-error' : 'border-line text-ink',
             )}
           >
@@ -115,11 +115,11 @@ export function ProjectPicker({
               <DropdownMenuItem key={p.path} disabled={!!holder} onClick={() => !holder && choose(p.path)}>
                 <Check className={`text-primary ${p.path === value ? 'opacity-100' : 'opacity-0'}`} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm text-ink">{p.name}</div>
-                  <div className="truncate font-mono text-[10px] text-muted-foreground">{p.path}</div>
+                  <div className="truncate text-ui text-ink">{p.name}</div>
+                  <div className="truncate font-mono text-meta text-muted-foreground">{p.path}</div>
                 </div>
                 {holder && (
-                  <span className="shrink-0 text-[10px] text-muted-foreground">
+                  <span className="shrink-0 text-meta text-muted-foreground">
                     {t('picker.takenBy', { name: holder })}
                   </span>
                 )}
@@ -134,7 +134,7 @@ export function ProjectPicker({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {addErr && <div className="text-[11px] text-error">{addErr}</div>}
+      {addErr && <div className="text-meta text-error">{addErr}</div>}
 
       {creating && (
         <DirBrowser gw={gw} machine={machine} onPick={onCreated} onCancel={() => setCreating(false)} />
@@ -148,7 +148,7 @@ export function ProjectPicker({
           message={
             <>
               {confirmSwitch.message(value, pending)}
-              <span className="mt-3 flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[11px]">
+              <span className="mt-3 flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-meta">
                 <span className="truncate text-muted-foreground line-through">{value}</span>
                 <span className="shrink-0 text-primary">→</span>
                 <span className="truncate text-ink">{pending}</span>

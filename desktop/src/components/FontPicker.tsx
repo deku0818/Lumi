@@ -53,7 +53,7 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (f: s
     <div ref={ref} className="relative">
       <button
         onClick={toggle}
-        className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm bg-canvas/60 border border-line/30 text-ink hover:bg-line/30 transition max-w-56"
+        className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-ui bg-canvas/60 border border-line/30 text-ink hover:bg-line/30 transition max-w-56"
       >
         <span className="truncate" style={value ? { fontFamily: cssFamily(value) } : undefined}>
           {value || t('settings.uiFont.default')}
@@ -77,12 +77,12 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (f: s
               <Item key={f} label={f} font={f} selected={f === value} onClick={() => pick(f)} />
             ))}
             {fonts !== null && filtered.length === 0 && (
-              <div className="px-3 py-2 text-sm text-muted-foreground">
+              <div className="px-3 py-2 text-ui text-muted-foreground">
                 {t(fonts.length === 0 ? 'settings.uiFont.unavailable' : 'settings.uiFont.empty')}
               </div>
             )}
             {overflow > 0 && (
-              <div className="px-3 py-1.5 text-xs text-muted-foreground">{t('settings.uiFont.more', { n: overflow })}</div>
+              <div className="px-3 py-1.5 text-meta text-muted-foreground">{t('settings.uiFont.more', { n: overflow })}</div>
             )}
           </div>
         </div>

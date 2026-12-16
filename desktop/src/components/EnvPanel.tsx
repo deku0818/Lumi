@@ -145,7 +145,7 @@ export function EnvPanel({
       </Section>
 
       {error && (
-        <p className="text-xs text-error leading-relaxed">
+        <p className="text-ui text-error leading-relaxed">
           {t('env.installFailed', { target: error.target, error: error.message })}
           <span className="text-muted-foreground">{t('env.installFailedHint')}</span>
         </p>
@@ -187,8 +187,8 @@ function ToolRow({
         <meta.icon size={15} />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[13px] font-medium text-ink">{meta.label}</div>
-        <div className="text-[11.5px] text-muted-foreground truncate">{t(`env.hint.${name}`)}</div>
+        <div className="text-ui font-medium text-ink">{meta.label}</div>
+        <div className="text-meta text-muted-foreground truncate">{t(`env.hint.${name}`)}</div>
       </div>
       {progress ? (
         <ProgressBar progress={progress} className="w-52 justify-end" />

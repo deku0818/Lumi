@@ -140,7 +140,7 @@ const ToolRow = memo(function ToolRow({ item, onOpenAgent, onOpenActivity }: { i
           setSeen(true)
           setExpanded((value) => !value)
         }}
-        className={`w-full px-2 py-1.5 flex items-start gap-2.5 text-left text-sm ${open ? 'rounded-t-[10px]' : 'rounded-lg'} ${expandable ? 'hover:bg-ink/5' : 'cursor-default'}`}
+        className={`w-full px-2 py-1.5 flex items-start gap-2.5 text-left text-ui ${open ? 'rounded-t-[10px]' : 'rounded-lg'} ${expandable ? 'hover:bg-ink/5' : 'cursor-default'}`}
       >
         <Icon
           size={15}
@@ -153,7 +153,7 @@ const ToolRow = memo(function ToolRow({ item, onOpenAgent, onOpenActivity }: { i
               {isKnownTool(item.name) ? toolTitle(item.name, item.args, t) : toolDisplayName(item.name)}
             </span>
             {errored && (
-              <span className="shrink-0 rounded border border-line px-1 text-[10px] leading-4 font-normal text-muted-foreground">
+              <span className="shrink-0 rounded border border-line px-1 text-meta leading-4 font-normal text-muted-foreground">
                 {t('tool.failed')}
               </span>
             )}
@@ -162,7 +162,7 @@ const ToolRow = memo(function ToolRow({ item, onOpenAgent, onOpenActivity }: { i
           {args.text && (
             <Fold open={!open}>
               <span className="flex min-w-0 items-center gap-1.5 pt-px">
-                <span className="truncate font-mono text-xs text-ink/60">{argText}</span>
+                <span className="truncate font-mono text-ui text-ink/60">{argText}</span>
                 {chips}
               </span>
             </Fold>
@@ -178,7 +178,7 @@ const ToolRow = memo(function ToolRow({ item, onOpenAgent, onOpenActivity }: { i
       {expandable && (
         <Fold open={open}>
           {(open || seen) && (
-            <div className="group/blk relative border-t border-line/70 font-mono text-xs">
+            <div className="group/blk relative border-t border-line/70 font-mono text-ui">
               {args.text && (
                 <div className="absolute right-1 top-1 rounded-md bg-canvas/80 opacity-0 transition-opacity group-hover/blk:opacity-100">
                   <CopyButton text={args.text} />
@@ -199,7 +199,7 @@ const ToolRow = memo(function ToolRow({ item, onOpenAgent, onOpenActivity }: { i
 
 // 参数选项 chip（超时 / 后台 / 行范围…）+ edit/write 的 +/- 行数
 function ArgChips({ chips, diff }: { chips: string[]; diff: DiffLine[] | null }) {
-  const chip = 'shrink-0 rounded-md bg-ink/[0.06] px-1.5 font-sans text-[11px] leading-[19px] whitespace-nowrap'
+  const chip = 'shrink-0 rounded-md bg-ink/[0.06] px-1.5 font-sans text-meta leading-[19px] whitespace-nowrap'
   const add = diff?.filter((l) => l.kind === 'add').length
   const del = diff?.filter((l) => l.kind === 'del').length
   return (

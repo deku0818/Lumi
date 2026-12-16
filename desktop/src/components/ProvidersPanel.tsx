@@ -399,7 +399,7 @@ function UsageRow({
       <div className="flex items-center gap-2.5">
         <span
           title={valueTitle}
-          className={`max-w-40 truncate text-xs ${muted ? 'text-muted-foreground' : 'text-ink'}`}
+          className={`max-w-40 truncate text-ui ${muted ? 'text-muted-foreground' : 'text-ink'}`}
         >
           {value}
         </span>
@@ -447,8 +447,8 @@ function ModelPickerModal({
         >
           <span className={following ? 'lumi-orb lumi-orb-idle shrink-0' : 'size-2 shrink-0 rounded-full bg-muted-foreground/40'} />
           <span className="min-w-0 flex-1">
-            <span className="block text-[13px]">{t('pointer.follow')}</span>
-            <span className="block text-[11px] text-muted-foreground">{t('pointer.followHint')}</span>
+            <span className="block text-ui">{t('pointer.follow')}</span>
+            <span className="block text-meta text-muted-foreground">{t('pointer.followHint')}</span>
           </span>
           {following && <Check size={14} className="shrink-0 text-primary" />}
         </button>
@@ -460,7 +460,7 @@ function ModelPickerModal({
           if (!models.length) return null
           return (
             <div key={p.id}>
-              <div className="flex items-center gap-1.5 px-1 pt-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="flex items-center gap-1.5 px-1 pt-2.5 pb-1 text-meta font-semibold uppercase tracking-wide text-muted-foreground">
                 <ProviderLogo preset={p.preset} compatibility={p.compatibility} size={13} className="text-ink" />
                 <span className="truncate">{p.name}</span>
               </div>
@@ -470,7 +470,7 @@ function ModelPickerModal({
                   <button
                     key={m}
                     onClick={() => onPick(p.id, m)}
-                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] transition hover:bg-line/30 ${
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-ui transition hover:bg-line/30 ${
                       on ? 'text-primary' : 'text-ink'
                     }`}
                   >
@@ -748,7 +748,7 @@ function ProviderForm({
       {selecting ? <div className="grid grid-cols-2 gap-2.5">
         {providerPresets.map(preset => <button
           key={preset.id} type="button" onClick={() => pickPreset(preset)}
-          className={cn('flex h-14 items-center gap-3 rounded-lg border border-line bg-canvas px-3 text-left text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary', preset.id === 'custom' && 'col-span-2 h-12')}
+          className={cn('flex h-14 items-center gap-3 rounded-lg border border-line bg-canvas px-3 text-left text-ui hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary', preset.id === 'custom' && 'col-span-2 h-12')}
         >
           <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-panel text-ink">
             <ProviderLogo preset={preset.id} size={16} fallback="plus" />
@@ -769,7 +769,7 @@ function ProviderForm({
               <span className="flex items-center justify-between gap-2">
                 <span>{t('providers.protocol')}</span>
                 {!presetEndpoints.some((e) => e.protocol === form.protocol) && (
-                  <span className="text-[11px] text-primary">
+                  <span className="text-meta text-primary">
                     {t('providers.protocolCustomInAdvanced', { protocol: protocolFullLabel(form.protocol) })}
                   </span>
                 )}
@@ -795,7 +795,7 @@ function ProviderForm({
         </Field>
 
         <div>
-          <div className="text-xs text-muted-foreground mb-1.5">{t('providers.models')}</div>
+          <div className="text-ui text-muted-foreground mb-1.5">{t('providers.models')}</div>
           <div className="space-y-1.5">
             {form.models.map((row) => {
               const conn = rowConnection(row)
@@ -836,9 +836,9 @@ function ProviderForm({
           const compatLabel = compatOpts.find(([v]) => v === form.compatibility)?.[1] ?? form.compatibility
           return (
             <details className="border-t border-line pt-3">
-              <summary className="flex cursor-pointer items-center justify-between text-xs text-muted-foreground">
+              <summary className="flex cursor-pointer items-center justify-between text-ui text-muted-foreground">
                 <span>{t('providers.advanced')}</span>
-                <span className="font-mono text-[11px] opacity-80">
+                <span className="font-mono text-meta opacity-80">
                   {protocolShortLabel(form.protocol)}{compatLabel ? ` · ${compatLabel}` : ''}
                 </span>
               </summary>
@@ -857,7 +857,7 @@ function ProviderForm({
                         {compatOpts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                       </NativeSelect>
                     </Field>
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">{t('providers.compatibilityHint')}</p>
+                    <p className="mt-1.5 text-meta text-muted-foreground">{t('providers.compatibilityHint')}</p>
                   </div>
                 )}
               </div>
@@ -921,17 +921,17 @@ function ModelRowEditor({
         />
 
         {r === 'testing' ? (
-          <span className="shrink-0 flex items-center gap-1 text-xs text-muted-foreground">
+          <span className="shrink-0 flex items-center gap-1 text-ui text-muted-foreground">
             <Loader2 size={13} className="animate-spin" />
             {t('providers.testing')}
           </span>
         ) : r && r.ok ? (
-          <button onClick={onTest} className="shrink-0 flex items-center gap-1 text-xs text-success" title={t('providers.test')}>
+          <button onClick={onTest} className="shrink-0 flex items-center gap-1 text-ui text-success" title={t('providers.test')}>
             <Check size={13} />
             {t('providers.ok')}
           </button>
         ) : r && !r.ok ? (
-          <button onClick={onTest} className="shrink-0 flex items-center gap-1 max-w-28 text-xs text-error" title={r.error}>
+          <button onClick={onTest} className="shrink-0 flex items-center gap-1 max-w-28 text-ui text-error" title={r.error}>
             <X size={13} className="shrink-0" />
             <span className="truncate">{r.error}</span>
           </button>
@@ -955,7 +955,7 @@ function ModelRowEditor({
             type="button"
             onClick={() => setOpen((o) => !o)}
             title={t('providers.modelProtocol')}
-            className="shrink-0 h-5 px-1.5 rounded-full border border-primary/40 bg-primary/10 text-[10.5px] font-medium text-primary transition hover:bg-primary/15"
+            className="shrink-0 h-5 px-1.5 rounded-full border border-primary/40 bg-primary/10 text-meta font-medium text-primary transition hover:bg-primary/15"
           >
             {protocolShortLabel(row.protocol)}
           </button>
@@ -1006,9 +1006,9 @@ function ModelRowEditor({
             const altProtocol: ProviderProtocol = providerProtocol === 'responses' ? 'openai' : 'responses'
             return (
               <div>
-                <div className="text-[11px] text-muted-foreground mb-1">{t('providers.modelProtocol')}</div>
+                <div className="text-meta text-muted-foreground mb-1">{t('providers.modelProtocol')}</div>
                 <SegmentedControl
-                  className="w-full align-top [&>button]:flex-1 [&>button]:justify-center [&>button]:text-xs"
+                  className="w-full align-top [&>button]:flex-1 [&>button]:justify-center [&>button]:text-ui"
                   value={protocolOverridden ? altProtocol : ''}
                   onChange={onProtocolChange}
                   options={[
@@ -1016,7 +1016,7 @@ function ModelRowEditor({
                     { val: altProtocol, label: protocolShortLabel(altProtocol) },
                   ]}
                 />
-                <p className="mt-1 text-[10.5px] text-muted-foreground">{t('providers.modelProtocolHint')}</p>
+                <p className="mt-1 text-meta text-muted-foreground">{t('providers.modelProtocolHint')}</p>
               </div>
             )
           })()}
@@ -1192,7 +1192,7 @@ function CatalogBadge({
           type="button"
           disabled={!model}
           title={`${t('providers.catalogTitle')} — ${t(hint)}`}
-          className={`shrink-0 flex items-center gap-1.5 h-6 max-w-44 px-2 rounded-full border bg-ink/5 text-[11px] transition hover:bg-ink/10 disabled:opacity-40 ${tone}`}
+          className={`shrink-0 flex items-center gap-1.5 h-6 max-w-44 px-2 rounded-full border bg-ink/5 text-meta transition hover:bg-ink/10 disabled:opacity-40 ${tone}`}
         >
           <StatusDot {...dot} className="size-[5px]" />
           <span className="truncate tabular-nums">{label}</span>
@@ -1211,7 +1211,7 @@ function CatalogBadge({
         />
         <div className="max-h-60 overflow-y-auto p-1">
           {entries.length === 0 ? (
-            <div className="px-3 py-4 text-center text-[11px] text-muted-foreground">
+            <div className="px-3 py-4 text-center text-meta text-muted-foreground">
               {t('providers.catalogEmpty')}
             </div>
           ) : (
@@ -1219,11 +1219,11 @@ function CatalogBadge({
               <DropdownMenuItem
                 key={e.id}
                 onSelect={() => onPick(e.id)}
-                className="gap-2 text-xs cursor-pointer"
+                className="gap-2 text-ui cursor-pointer"
               >
                 <Check size={13} className={`shrink-0 ${e.id === shown ? 'text-primary' : 'opacity-0'}`} />
                 <span className="flex-1 min-w-0 truncate tabular-nums">{e.id}</span>
-                <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
+                <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
                   {fmtTokensFull(e.context)} · {t('providers.catalogLevels', { n: e.levels.length })}
                 </span>
               </DropdownMenuItem>
@@ -1233,7 +1233,7 @@ function CatalogBadge({
         {!!pinned && (
           <DropdownMenuItem
             onSelect={() => onPick('')}
-            className="border-t border-line/60 rounded-none text-[11px] text-muted-foreground cursor-pointer"
+            className="border-t border-line/60 rounded-none text-meta text-muted-foreground cursor-pointer"
           >
             {t('providers.catalogAuto')}
           </DropdownMenuItem>

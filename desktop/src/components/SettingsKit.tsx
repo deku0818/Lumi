@@ -33,12 +33,12 @@ export function Section({
       {(title || action) && (
         <div className="flex items-center justify-between gap-3 mb-1">
           {title && (
-            <h3 className="flex items-center gap-2 text-[22px] leading-tight font-semibold text-ink">{title}</h3>
+            <h3 className="flex items-center gap-2 text-page leading-tight font-semibold text-ink">{title}</h3>
           )}
           {action}
         </div>
       )}
-      {desc && <p className="text-[13px] text-muted-foreground leading-relaxed mb-3">{desc}</p>}
+      {desc && <p className="text-ui text-muted-foreground leading-relaxed mb-3">{desc}</p>}
       {children}
     </section>
   )
@@ -62,8 +62,8 @@ export function Row({
   return (
     <div className="flex items-center justify-between gap-4 py-4 border-b border-line/20 last:border-b-0">
       <div className="min-w-0">
-        <div className="text-[15px] text-ink">{label}</div>
-        {hint && <div className="text-[13px] text-muted-foreground mt-0.5">{hint}</div>}
+        <div className="text-body text-ink">{label}</div>
+        {hint && <div className="text-ui text-muted-foreground mt-0.5">{hint}</div>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -84,12 +84,12 @@ export function Field({
 }) {
   return (
     <div>
-      <div className="text-[13px] text-muted-foreground mb-1.5">{label}</div>
+      <div className="text-ui text-muted-foreground mb-1.5">{label}</div>
       {children}
       {error ? (
-        <div className="text-[13px] text-error mt-1.5 break-words">{error}</div>
+        <div className="text-ui text-error mt-1.5 break-words">{error}</div>
       ) : (
-        hint && <div className="text-[13px] text-muted-foreground mt-1.5 leading-relaxed">{hint}</div>
+        hint && <div className="text-meta text-muted-foreground mt-1.5 leading-relaxed">{hint}</div>
       )}
     </div>
   )
@@ -97,7 +97,7 @@ export function Field({
 
 // 表单控件共用的基础样式：文字、凭证、原生下拉框保持一致。
 const inputClass =
-  'w-full h-9 px-3 rounded-lg text-sm bg-canvas/50 text-ink border border-line/50 outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/15 placeholder:text-muted-foreground/50'
+  'w-full h-9 px-3 rounded-lg text-ui bg-canvas/50 text-ink border border-line/50 outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/15 placeholder:text-muted-foreground/50'
 
 export function TextInput({ type, className, ...props }: ComponentProps<'input'>) {
   // cn = clsx + tailwind-merge：调用方的 className 能正确覆盖 inputClass 里的冲突项（如 h-8 覆盖 h-9）。
@@ -204,7 +204,7 @@ export function ChipInput({
       {values.map((v, i) => (
         <span
           key={unique ? v : i}
-          className={cn('inline-flex items-center gap-1.5 bg-surface border border-line rounded-full px-2.5 py-1 text-xs', mono && 'font-mono')}
+          className={cn('inline-flex items-center gap-1.5 bg-surface border border-line rounded-full px-2.5 py-1 text-ui', mono && 'font-mono')}
         >
           {v}
           <button type="button" onClick={() => onChange(values.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-ink">
@@ -219,7 +219,7 @@ export function ChipInput({
           // 输入法组字时的回车是确认候选词，不是添加
           onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.preventDefault(), add())}
           placeholder={placeholder}
-          className={cn('bg-transparent outline-none text-xs w-28 text-ink', mono && 'font-mono')}
+          className={cn('bg-transparent outline-none text-ui w-28 text-ink', mono && 'font-mono')}
         />
         <button type="button" onClick={add} className="text-muted-foreground hover:text-ink">
           <Plus size={12} />
@@ -253,7 +253,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(o.val)}
             aria-pressed={on}
             title={o.title}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm transition ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-ui transition ${
               on ? 'text-ink' : 'text-muted-foreground hover:text-ink'
             }`}
           >
@@ -273,7 +273,7 @@ export function ProgressBar({ progress, className }: { progress: EnvProgress; cl
   const { t } = useI18n()
   const known = progress.percent >= 0
   return (
-    <div className={cn('flex items-center gap-2 text-[11px] text-muted-foreground', className)}>
+    <div className={cn('flex items-center gap-2 text-meta text-muted-foreground', className)}>
       <span className="truncate">{t(progress.phase)}</span>
       <span className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-separator/45">
         <i
@@ -342,9 +342,9 @@ export function Pill({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2 py-px text-[10.5px] text-muted-foreground shrink-0',
+        'inline-flex items-center gap-1.5 rounded-full border px-2 py-px text-meta text-muted-foreground shrink-0',
         dashed ? 'border-dashed border-separator' : dot === 'gold' ? 'border-primary/45 text-ink' : 'border-separator',
-        tag && 'px-1.5 text-[10px] font-medium uppercase tracking-wide',
+        tag && 'px-1.5 font-medium uppercase tracking-wide',
       )}
     >
       {/* 私有小点（5px/5px 光晕）：比 StatusDot 小一号是刻意的胶囊内比例，不共用 */}
@@ -393,12 +393,12 @@ export function EntityCard({
         {icon}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex min-w-0 items-center gap-2 font-medium">
+        <div className="flex min-w-0 items-center gap-2 text-body font-medium">
           <span className="truncate">{title}</span>
           {meta}
         </div>
         {subtitle && (
-          <div title={subtitleTitle} className="text-[11px] text-muted-foreground mt-0.5 truncate">
+          <div title={subtitleTitle} className="text-meta text-muted-foreground mt-0.5 truncate">
             {subtitle}
           </div>
         )}
@@ -441,8 +441,8 @@ export function GroupCard({
           <Icon size={15} />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-[12.5px] font-semibold">{title}</div>
-          {desc && <div className="text-[11px] text-muted-foreground mt-0.5">{desc}</div>}
+          <div className="text-ui font-semibold">{title}</div>
+          {desc && <div className="text-meta text-muted-foreground mt-0.5">{desc}</div>}
         </div>
         {action}
       </div>
@@ -471,12 +471,12 @@ export function Empty({
     return (
       <div className="mt-16 flex flex-col items-center text-center select-none">
         {icon && <span className="text-muted-foreground/50 [&_svg]:size-9">{icon}</span>}
-        {title && <div className={cn('text-ink', icon && 'mt-4')}>{title}</div>}
-        {children && <div className="mt-1 text-sm text-muted-foreground">{children}</div>}
+        {title && <div className={cn('text-body text-ink', icon && 'mt-4')}>{title}</div>}
+        {children && <div className="mt-1 text-ui text-muted-foreground">{children}</div>}
       </div>
     )
   return (
-    <div className="rounded-xl border border-dashed border-separator px-5 py-7 text-center text-[12px] leading-relaxed text-muted-foreground">
+    <div className="rounded-xl border border-dashed border-separator px-5 py-7 text-center text-ui leading-relaxed text-muted-foreground">
       {children}
     </div>
   )
@@ -521,8 +521,8 @@ export function FormModal({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent showCloseButton className={cn('lumi-form-dialog p-0 gap-0 overflow-hidden', className)}>
         <DialogHeader className="px-5 pt-5 pb-3 border-b border-line/40">
-          <DialogTitle className="text-sm text-ink">{title}</DialogTitle>
-          {description && <DialogDescription className="text-[11px] text-muted-foreground">{description}</DialogDescription>}
+          <DialogTitle className="text-ink">{title}</DialogTitle>
+          {description && <DialogDescription className="text-meta text-muted-foreground">{description}</DialogDescription>}
         </DialogHeader>
         <div className={cn('form-modal-body px-5 py-4 overflow-auto', bodyClassName)}>{children}</div>
         {footer && (

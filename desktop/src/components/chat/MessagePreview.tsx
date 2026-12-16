@@ -45,8 +45,8 @@ export function TextMessagePreview({ text, ...dialog }: PreviewControls & { text
   return <PreviewDialog {...dialog} className="message-preview flex flex-col gap-0 p-0 sm:max-w-[920px]">
     <header className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3 pr-12">
       <div className="min-w-0 flex-1">
-        <DialogTitle>{t('chat.fullMessage')}</DialogTitle>
-        <DialogDescription className="text-xs">{t('chat.characterCount', { n: [...text].length })}</DialogDescription>
+        <DialogTitle className="text-body font-semibold tracking-normal">{t('chat.fullMessage')}</DialogTitle>
+        <DialogDescription className="text-meta">{t('chat.characterCount', { n: [...text].length })}</DialogDescription>
       </div>
       <div className="source-actions message-preview-modes" role="group" aria-label={t('chat.messageViewMode')}>
         <FileViewModes preview={rendered} onChange={changeMode} />
@@ -57,7 +57,7 @@ export function TextMessagePreview({ text, ...dialog }: PreviewControls & { text
     </header>
     <div ref={body} className="min-h-0 overflow-auto overscroll-contain">
       {rendered ? (
-        <div className="selectable md mx-auto max-w-[850px] px-5 py-6 text-[15px] sm:px-10">
+        <div className="selectable md mx-auto max-w-[850px] px-5 py-6 text-body sm:px-10">
           <Markdown>{text}</Markdown>
         </div>
       ) : <div className="bg-canvas pr-3"><FileSource text={text} extension="markdown" wrap /></div>}
@@ -184,7 +184,7 @@ export function ImageMessagePreview({ images, startIndex, opener, onDismiss, onO
           className="message-gallery-arrow"
         ><ChevronRight size={20} /></button>
         <GalleryThumbnails images={images} index={index} onSelect={setSelected} />
-        <span aria-live="polite" aria-atomic="true" className="pointer-events-none col-start-2 text-xs text-white/75 tabular-nums">
+        <span aria-live="polite" aria-atomic="true" className="pointer-events-none col-start-2 text-meta text-white/75 tabular-nums">
           {index + 1} / {images.length}
         </span>
       </>

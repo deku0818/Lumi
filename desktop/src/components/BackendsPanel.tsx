@@ -55,7 +55,7 @@ export function BackendsPanel({ connectionTarget }: { connectionTarget?: { machi
           <EntityCard dim={!active} icon={<Server size={16} />} title={machine.name || machine.host}
             meta={<StatusDot tone={busy ? 'warn' : tone} pulse={busy} />}
             subtitle={active && status ? t('ssh.state.' + status.phase) : machine.host}
-            badge={status && <Button variant="ghost" size="sm" className="text-[11px] text-muted-foreground" aria-expanded={showProgress} aria-controls={'connection-' + machine.id} onClick={() => setExpanded(showProgress ? undefined : machine.id)}>{t(showProgress ? 'ssh.hideProgress' : 'ssh.viewProgress')}</Button>}
+            badge={status && <Button variant="ghost" size="sm" className="text-meta text-muted-foreground" aria-expanded={showProgress} aria-controls={'connection-' + machine.id} onClick={() => setExpanded(showProgress ? undefined : machine.id)}>{t(showProgress ? 'ssh.hideProgress' : 'ssh.viewProgress')}</Button>}
             actions={<><Button disabled={busy} variant="ghost" size="icon-sm" onClick={() => setEditing(machine)} aria-label={t('backends.edit')}><SquarePen /></Button><Button variant="ghost" size="icon-sm" onClick={() => setDeleting(machine)} aria-label={t('common.delete')}><Trash2 /></Button></>}
             trailing={<Switch checked={active} onCheckedChange={enabled => void toggle(machine, enabled)} />} />
           {showProgress && <div id={'connection-' + machine.id} className="remote-connection-progress">

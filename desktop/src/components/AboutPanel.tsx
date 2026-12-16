@@ -17,8 +17,8 @@ export function AboutPanel() {
           <div className="lumi-orb lumi-orb-idle scale-[2.4]" />
         </div>
         <div>
-          <div className="text-[17px] font-semibold tracking-tight text-ink">Lumi</div>
-          <div className="text-xs text-muted-foreground mt-0.5 tabular-nums">
+          <div className="text-title font-semibold tracking-tight text-ink">Lumi</div>
+          <div className="text-meta text-muted-foreground mt-0.5 tabular-nums">
             {t('about.version', { v: update?.current ?? '—' })}
           </div>
         </div>

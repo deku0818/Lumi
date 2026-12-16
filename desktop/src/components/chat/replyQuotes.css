@@ -31,7 +31,7 @@
   border-inline-start: 2px solid var(--color-accent);
   padding-left: 8px;
   line-height: 1.55;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   color: var(--color-muted);
   max-height: 64px;
   overflow: auto;
@@ -62,7 +62,7 @@
   gap: 5px;
 }
 .rq-pin {
-  font: 600 10px/14px system-ui;
+  font: 600 var(--fs-meta)/14px system-ui;
   border-radius: 4px;
   padding-inline: 3px;
   position: fixed;
@@ -83,7 +83,7 @@
   border-radius: 999px;
   background: var(--color-panel);
   color: var(--color-ink);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   line-height: 1.4;
   cursor: pointer;
 }
@@ -122,7 +122,7 @@
 .rq-number,
 .rq-label {
   color: var(--color-muted);
-  font: 400 11.5px/16px var(--font-fallback);
+  font: 400 var(--fs-meta)/16px var(--font-fallback);
 }
 .rq-number {
   background: none;
@@ -142,7 +142,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: var(--fs-ui);
   line-height: 1.5;
 }
 .rq-quoted {

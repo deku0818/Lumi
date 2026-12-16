@@ -28,7 +28,6 @@
   padding: 6px 10px;
   gap: 10px;
   border-radius: 12px;
-  font-size: 12.5px;
   line-height: 1.6;
 }
 .lumi-popover :is([data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"]) { padding-right: 32px; }
@@ -60,7 +59,6 @@
 }
 .lumi-menu-search { display: flex; align-items: center; gap: 8px; }
 .lumi-menu-search input { min-width: 0; flex: 1; width: 100%; border: 0; background: transparent; color: var(--color-ink); outline: none; }
-.lumi-menu-search input, .lumi-popover-search { font-size: 12px; }
 .lumi-popover-search { width: calc(100% - 12px); }
 .lumi-step-card { border-radius: 20px; }
 .lumi-modal {
@@ -74,7 +72,6 @@
   overflow-y: auto;
 }
 .lumi-modal > * { min-width: 0; }
-.lumi-modal [data-slot="dialog-title"] { font-size: 18px; font-weight: var(--ui-weight-medium); letter-spacing: -.4px; }
 .lumi-modal [data-slot="dialog-close"] {
   top: 20px;
   right: 20px;
@@ -90,7 +87,6 @@
   height: 32px;
   padding-inline: 13px;
   border-radius: 18px;
-  font-size: 12px;
 }
 .lumi-modal [data-slot="button"]:is([data-variant="outline"], [data-variant="ghost"]):not([data-slot="dialog-close"]) {
   border-color: transparent;
@@ -107,11 +103,6 @@
   --popup-radius: 16px;
   max-height: min(88dvh, calc(100dvh - 32px));
   overflow: hidden;
-}
-.message-preview [data-slot="dialog-title"] {
-  font-size: 15px;
-  font-weight: var(--ui-weight-semibold);
-  letter-spacing: normal;
 }
 .message-preview .md ul { list-style: disc; }
 .message-preview .md ol { list-style: decimal; }
@@ -201,7 +192,6 @@
 }
 .lumi-form-dialog > [data-slot="dialog-header"] [data-slot="dialog-title"] { padding-right: 25px; }
 .lumi-form-dialog .form-modal-body { min-height: 0; padding: 17px 25px 22px; }
-.lumi-form-dialog :is(input, select, textarea) { font-size: 12px; }
 .lumi-form-dialog :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { background: var(--color-canvas); }
 .lumi-form-dialog > .form-modal-footer {
   flex-shrink: 0;
@@ -211,14 +201,14 @@
 }
 .ssh-dialog > .form-modal-footer { flex-wrap: wrap; }
 .lumi-confirm-dialog > [data-slot="dialog-header"] { padding: 29px 28px 22px; gap: 13px; }
-.lumi-confirm-dialog [data-slot="dialog-description"] { font-size: 12px; line-height: 1.85; }
+.lumi-confirm-dialog [data-slot="dialog-description"] { line-height: 1.85; }
 .lumi-confirm-dialog > [data-slot="dialog-footer"] { padding: 0 25px 23px; }
 .lumi-settings-dialog [data-slot="tabs-list"] { background: color-mix(in srgb, var(--color-canvas) 80%, transparent); }
 .lumi-settings-dialog [data-slot="tabs-content"] { background: var(--color-panel); }
 .directory-heading > button { border-radius: 50%; }
 .session-hover-card { padding: 13px 14px; }
-[data-slot="tooltip-content"] { --popup-radius: 12px; padding: 7px 10px; font-size: 11px; }
-.lumi-toast { max-width: calc(100vw - 32px); padding: 10px 13px; font-size: 12px; overflow-wrap: anywhere; }
+[data-slot="tooltip-content"] { --popup-radius: 12px; padding: 7px 10px; font-size: var(--fs-meta); }
+.lumi-toast { max-width: calc(100vw - 32px); padding: 10px 13px; overflow-wrap: anywhere; }
 @media (max-width: 560px) {
   .lumi-form-dialog > [data-slot="dialog-header"], .lumi-form-dialog .form-modal-body, .lumi-form-dialog > .form-modal-footer { padding-inline: 20px; }
 }

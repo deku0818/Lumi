@@ -32,10 +32,10 @@ function RunDetails({ run }: { run: CronRun }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content side="bottom" align="end" sideOffset={8} aria-label={label} className={cn(POPOVER, 'z-50 w-[min(340px,calc(100vw-32px))]')}>
-          <div className="flex items-center justify-between px-2 pb-1 text-xs font-medium">
+          <div className="flex items-center justify-between px-2 pb-1 text-ui font-medium">
             <span>{label}</span><CopyButton text={text} />
           </div>
-          <div className="selectable max-h-56 overflow-y-auto px-2 pb-2 text-xs leading-relaxed whitespace-pre-wrap break-words">{text}</div>
+          <div className="selectable max-h-56 overflow-y-auto px-2 pb-2 text-ui leading-relaxed whitespace-pre-wrap break-words">{text}</div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -60,13 +60,13 @@ function RunCard({ run, active, unread, onPick }: {
     <div className={cn(CARD_L3, 'flex items-center text-left transition', active && 'border-primary/45 bg-primary/[0.08]', !run.thread_id && 'opacity-60')}>
       <button disabled={!run.thread_id} onClick={() => onPick(run.thread_id)} className="group flex flex-1 min-w-0 items-center gap-2.5 px-3 py-2.5 text-left rounded-lg hover:bg-surface/70 disabled:cursor-default">
         <span className="flex-1 min-w-0">
-          <span className="block text-sm font-semibold tabular-nums leading-tight">{time}</span>
-          <span className="block text-[11px] text-muted-foreground truncate mt-0.5">{day}</span>
+          <span className="block text-body font-semibold tabular-nums leading-tight">{time}</span>
+          <span className="block text-meta text-muted-foreground truncate mt-0.5">{day}</span>
         </span>
         {done ? (
-          <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">{fmtDuration(Math.round(done.duration_ms / 1000))}</span>
+          <span className="text-meta text-muted-foreground tabular-nums shrink-0">{fmtDuration(Math.round(done.duration_ms / 1000))}</span>
         ) : (
-          <><span className="lumi-orb shrink-0" aria-hidden="true" /><span className="text-xs text-primary shrink-0">{t('cron.runningBadge')}</span></>
+          <><span className="lumi-orb shrink-0" aria-hidden="true" /><span className="text-meta text-primary shrink-0">{t('cron.runningBadge')}</span></>
         )}
         {done?.status === 'success' && unread && <span className="size-1.5 rounded-full bg-info shrink-0" />}
         {run.thread_id && <ChevronRight size={14} className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />}
@@ -86,7 +86,7 @@ export function RunRecords({ entries, activeThread, readRuns, onPick }: {
   if (entries === null) return null
   return (
     <div className="flex flex-col gap-2.5">
-      {entries.length === 0 && <div className="py-1 text-sm text-muted-foreground">{t('cron.noRuns')}</div>}
+      {entries.length === 0 && <div className="py-1 text-ui text-muted-foreground">{t('cron.noRuns')}</div>}
       {entries.map(run => <RunCard key={run.thread_id || run.started_at} run={run} active={!!run.thread_id && run.thread_id === activeThread} unread={!!readRuns && !!run.thread_id && !readRuns[run.thread_id]} onPick={onPick} />)}
     </div>
   )

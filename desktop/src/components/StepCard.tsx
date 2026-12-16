@@ -97,9 +97,9 @@ export function StepCard({
         )}
       >
         <span className="lumi-orb lumi-orb-wait" />
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-body font-semibold">{title}</h2>
         {total > 1 && (
-          <div className="ml-auto flex h-[26px] items-center rounded-full bg-line/45 px-0.5 text-xs text-muted-foreground tabular-nums">
+          <div className="ml-auto flex h-[26px] items-center rounded-full bg-line/45 px-0.5 text-meta text-muted-foreground tabular-nums">
             <PagerButton disabled={index === 0} onClick={() => onGo(index - 1)}>
               <ChevronLeft />
             </PagerButton>
@@ -165,7 +165,7 @@ export function StepReview({ rows, onPick }: { rows: ReactNode[]; onPick: (i: nu
   const { t } = useI18n()
   return (
     <>
-      <div className="mb-2.5 mt-0.5 text-xs text-muted-foreground">{t('step.reviewHint')}</div>
+      <div className="mb-2.5 mt-0.5 text-meta text-muted-foreground">{t('step.reviewHint')}</div>
       <div className={GROUP}>
         {rows.map((row, i) => (
           <button

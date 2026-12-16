@@ -321,16 +321,16 @@ export const Sidebar = memo(function Sidebar({
           {pinned.map((s) => row(s, { machine: markOf(s), query }))}
         </>
       )}
-      {noMatch ? <div className="px-3 py-3 text-center text-xs text-muted-foreground">{t('sidebar.noMatch')}</div> : projects}
+      {noMatch ? <div className="px-3 py-3 text-center text-ui text-muted-foreground">{t('sidebar.noMatch')}</div> : projects}
       {!query && visibleMachines.filter(m => machineConn[m.id] === 'open' && !withGroups.has(m.id)).map(m => (
         <div key={m.id}>
-          {multi && <div className="flex items-center gap-1.5 pl-1 pt-2.5 pb-1 text-xs text-muted-foreground/80">
+          {multi && <div className="flex items-center gap-1.5 pl-1 pt-2.5 pb-1 text-meta text-muted-foreground/80">
             <MachineIcon id={m.id} size={14} />
             <span className="truncate">{m.name}</span>
           </div>}
           {loadedBackends[m.id]
             ? <EmptyMachineLink onClick={() => onNewChat(m.id)} />
-            : <div className="px-3 py-1.5 text-xs text-muted-foreground">{t('chat.loading')}</div>}
+            : <div className="px-3 py-1.5 text-meta text-muted-foreground">{t('chat.loading')}</div>}
         </div>
       ))}
     </>
@@ -374,7 +374,7 @@ export const Sidebar = memo(function Sidebar({
         <div className="sidebar-utility">
           <button
             onClick={onOpenProjects}
-            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-[13px] transition ${
+            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-ui transition ${
               projectsActive ? 'bg-surface text-ink' : 'text-muted-foreground hover:bg-surface/60 hover:text-ink'
             }`}
           >
@@ -383,7 +383,7 @@ export const Sidebar = memo(function Sidebar({
           </button>
           <button
             onClick={onOpenScheduled}
-            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-[13px] transition ${
+            className={`no-drag relative w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-ui transition ${
               scheduledActive ? 'bg-surface text-ink' : 'text-muted-foreground hover:bg-surface/60 hover:text-ink'
             }`}
           >
@@ -428,7 +428,7 @@ export const Sidebar = memo(function Sidebar({
 function EmptyMachineLink({ onClick }: { onClick: () => void }) {
   const { t } = useI18n()
   return (
-    <button onClick={onClick} className="w-full text-left px-3 py-1.5 text-xs text-muted-foreground/60 hover:text-ink transition">
+    <button onClick={onClick} className="w-full text-left px-3 py-1.5 text-meta text-muted-foreground/60 hover:text-ink transition">
       {t('sidebar.noSessionsNew')}
     </button>
   )
@@ -456,7 +456,7 @@ function UpdateBar() {
     setDismissed(update.version)
   }
   return (
-    <div className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-ink transition bg-primary/10 border border-primary/25 hover:bg-primary/15">
+    <div className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-ui text-ink transition bg-primary/10 border border-primary/25 hover:bg-primary/15">
       <button
         onClick={() => window.lumi?.update?.install()}
         className="flex-1 min-w-0 flex items-center gap-2 text-left"
@@ -476,7 +476,7 @@ function UpdateBar() {
 
 // 区段标题（置顶 / 最近）：浅色弱化的非折叠分隔标签
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <div className="px-3 pt-2.5 pb-1 text-xs text-muted-foreground/80">{children}</div>
+  return <div className="px-3 pt-2.5 pb-1 text-meta text-muted-foreground/80">{children}</div>
 }
 
 // 左下角账户入口：机器图标（带连接态点）+ 当前项目名 + 靠右连接名；向上弹出菜单（设置 / 语言子菜单）。
@@ -504,10 +504,10 @@ function AccountMenu({
               className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-canvas ${CONN_DOT[conn]}`}
             />
           </span>
-          <span className="flex-1 min-w-0 truncate text-[13px] text-ink" title={workspace}>
+          <span className="flex-1 min-w-0 truncate text-ui text-ink" title={workspace}>
             {workspace ? basename(workspace) : ''}
           </span>
-          <span className="shrink min-w-0 max-w-[45%] truncate text-xs text-muted-foreground">
+          <span className="shrink min-w-0 max-w-[45%] truncate text-meta text-muted-foreground">
             {machineName(backend, machines)}
           </span>
           <ChevronsUpDown size={14} className="shrink-0 text-muted-foreground" />
@@ -663,7 +663,7 @@ function SessionRow({
             onClick={() => onSelect(session.thread_id, backend)}
             onFocus={() => setHovered(true)}
             onBlur={() => setHovered(false)}
-            className={`session-select flex w-full items-center gap-2 rounded-lg text-[14px] transition-colors ${
+            className={`session-select flex w-full items-center gap-2 rounded-lg text-body transition-colors ${
               active ? 'bg-surface text-ink' : 'text-ink/80'
             }`}
           >
@@ -734,14 +734,14 @@ function SessionRow({
           className="session-hover-card"
         >
           <div className="flex items-start gap-3 mb-1.5">
-            <span className="min-w-0 flex-1 break-words text-[13px] leading-[1.45] font-medium">{name}</span>
+            <span className="min-w-0 flex-1 break-words text-ui leading-[1.45] font-medium">{name}</span>
             {Number.isFinite(createdAt) && (
-              <time dateTime={session.created_at} className="shrink-0 pt-0.5 text-[10px] text-muted-foreground">
+              <time dateTime={session.created_at} className="shrink-0 pt-0.5 text-meta text-muted-foreground">
                 {timeAgo(createdAt / 1000, lang)}
               </time>
             )}
           </div>
-          <div className="flex items-center gap-3 text-[11px] leading-4 text-muted-foreground">
+          <div className="flex items-center gap-3 text-meta leading-4 text-muted-foreground">
             <span className="flex min-w-0 items-center gap-[5px]">
               <Folder size={12} className="shrink-0" />
               <span className="truncate">{session.workspace_dir ? basename(session.workspace_dir) : t('projects.default')}</span>
@@ -751,7 +751,7 @@ function SessionRow({
               <span className="truncate">{environment}</span>
             </span>
           </div>
-          {isFeishu && <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{sourceName}</div>}
+          {isFeishu && <div className="mt-1 text-meta leading-4 text-muted-foreground">{sourceName}</div>}
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>
@@ -800,7 +800,7 @@ export function RenameInput({
         }
       }}
       onBlur={() => finish(true)}
-      className="w-full px-3 py-2 rounded-lg text-sm bg-surface text-ink border border-primary/40 outline-none"
+      className="w-full px-3 py-2 rounded-lg text-body bg-surface text-ink border border-primary/40 outline-none"
     />
   )
 }

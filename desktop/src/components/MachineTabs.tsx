@@ -34,7 +34,7 @@ function ConnectionProgressLink({ id }: { id: string }) {
     {error ? <WifiOff size={14} className="text-error" /> : <span className="lumi-orb lumi-orb-sm" />}
     <span className="min-w-0">
       <span className="block truncate">{t('ssh.state.' + status.phase)}</span>
-      <span className="block text-primary text-[10px] mt-0.5">{t('ssh.viewProgress')} →</span>
+      <span className="block text-primary text-meta mt-0.5">{t('ssh.viewProgress')} →</span>
     </span>
   </button>
 }
@@ -166,7 +166,7 @@ export function ReconnectButton({ id, label, className = '' }: { id: string; lab
   return (
     <button
       onClick={() => reconnect(id)}
-      className={`inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink transition hover:border-primary hover:text-primary ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-ui text-ink transition hover:border-primary hover:text-primary ${className}`}
     >
       <RotateCw size={13} />
       {label}
@@ -191,7 +191,7 @@ function MachineTabs({
       onClick={() => onChange(m.id)}
       aria-pressed={m.id === value}
       title={m.name}
-      className={action ? 'machine-toolbar-tab' : `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm border border-line text-muted-foreground hover:text-ink hover:border-separator aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-ink ${conn[m.id] === 'open' ? '' : 'opacity-60'}`}
+      className={action ? 'machine-toolbar-tab' : `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-ui border border-line text-muted-foreground hover:text-ink hover:border-separator aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-ink ${conn[m.id] === 'open' ? '' : 'opacity-60'}`}
     >
       <MachineIcon id={m.id} size={14} />
       <span className="truncate">{m.name}</span>
@@ -257,8 +257,8 @@ function MachineOffline({ id, retrying, auth }: { id: string; retrying: boolean;
       ) : (
         <WifiOff size={26} className="text-separator" />
       )}
-      <div className="text-sm text-ink">{t(retrying ? 'machines.connecting' : 'machines.offline')}</div>
-      <div className="max-w-[260px] text-[11.5px] text-muted-foreground">
+      <div className="text-body text-ink">{t(retrying ? 'machines.connecting' : 'machines.offline')}</div>
+      <div className="max-w-[260px] text-meta text-muted-foreground">
         {t(retrying ? 'machines.connectingHint' : auth ? 'machines.authHint' : 'machines.offlineHint')}
       </div>
       {/* 还在自动重试时不给按钮：点了也只是同一件事，反而让人以为卡住了 */}

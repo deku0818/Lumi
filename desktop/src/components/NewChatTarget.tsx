@@ -220,14 +220,14 @@ function ProjectCreateDialog({ creation, ensureMachine, onCreated, onClose }: Pr
     footer={<><div className="flex-1" /><Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button><Button disabled={!path || busy} onClick={() => void create()}>{t('ssh.createProject')}</Button></>}>
     <div className="space-y-4">
       <Field label={t('ssh.projectName')}><TextInput value={name} onChange={e => setName(e.target.value)} /></Field>
-      <Field label={t('ssh.machine')}><NativeSelect value={backend} aria-label={t('ssh.machine')} onChange={e => { setDirectory(undefined); setBackend(e.target.value); setPath('') }} className="bg-canvas border-line text-xs">
+      <Field label={t('ssh.machine')}><NativeSelect value={backend} aria-label={t('ssh.machine')} onChange={e => { setDirectory(undefined); setBackend(e.target.value); setPath('') }} className="bg-canvas border-line text-ui">
         <option value="">{t('ssh.selectMachine')}</option>
         {machines.map(machine => <option key={machine.id} value={machine.id}>{machine.name}</option>)}
         {!!hosts.length && <optgroup label="SSH config">{hosts.map(host => <option key={host.alias} value={'ssh:' + host.alias}>{host.alias}</option>)}</optgroup>}
       </NativeSelect></Field>
       <Field label={t('directory.projectFolder')}><button className="project-folder-card" disabled={busy} onClick={chooseDirectory}><Folder size={25} /><span><strong>{path ? basename(path) : t('ssh.chooseFolder')}</strong><small>{path || t('ssh.chooseFolderHint')}</small></span>{busy ? <span className="lumi-orb lumi-orb-sm" /> : <ChevronRight size={14} />}</button></Field>
       <Button variant="ghost" onClick={() => setSshDraft(null)}><Plus />{t('ssh.add')}</Button>
-      {message && <p role="alert" className="text-xs text-error">{message}</p>}
+      {message && <p role="alert" className="text-ui text-error">{message}</p>}
     </div>
   </FormModal>
 }

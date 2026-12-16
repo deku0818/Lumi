@@ -106,7 +106,7 @@ export function DirBrowser({ gw, machine, onPick, onCancel }: DirBrowserProps): 
         else { setEditing(false); setAddress(cwd); setError('') }
       }}>
       <div className="directory-heading">
-        <DialogTitle className="text-[16px] text-ink">{t('ssh.chooseFolder')}</DialogTitle>
+        <DialogTitle className="text-ink">{t('ssh.chooseFolder')}</DialogTitle>
         <span className="lumi-machine-pill" title={name}><MachineIcon size={12} /><span>{name}</span></span>
         <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" onClick={onCancel} aria-label={t('common.close')}><X /></Button>
         <DialogDescription className="sr-only">{t('directory.description', { machine: name })}</DialogDescription>

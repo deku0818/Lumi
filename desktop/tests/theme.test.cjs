@@ -9,7 +9,7 @@ test('theme colors do not override typography utilities', async () => {
   const compiler = await compile(fs.readFileSync(path.join(base, 'index.css'), 'utf8'), {
     base, onDependency() {},
   })
-  const sizes = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl', '8xl', '9xl']
+  const sizes = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl', '8xl', '9xl', 'body', 'ui', 'meta', 'title', 'page', 'display']
   const checks = [
     ...sizes.map(size => [`text-${size}`, 'font-size']),
     ...['sans', 'mono', 'heading'].map(family => [`font-${family}`, 'font-family']),

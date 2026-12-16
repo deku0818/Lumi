@@ -86,7 +86,7 @@ function ScheduleBadge({ job }: { job: CronJob }) {
   const { t } = useI18n()
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs ${
+      className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-meta ${
         job.enabled ? 'bg-success/10 text-success' : 'bg-line/30 text-muted-foreground'
       }`}
     >
@@ -173,8 +173,8 @@ export function CronPage({
         />
       ) : (
         <div className="max-w-4xl mx-auto w-full px-8 py-6">
-          <h1 className="serif text-3xl">{t('cron.title')}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{t('cron.subtitle')}</p>
+          <h1 className="serif text-page">{t('cron.title')}</h1>
+          <p className="mt-2 text-ui text-muted-foreground">{t('cron.subtitle')}</p>
           <MachineScope
             value={machine}
             onChange={pickMachine}
@@ -190,7 +190,7 @@ export function CronPage({
             }
             offline={<CronConnectionNotice machine={machine} />}
           >
-            <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="mt-5 flex items-center gap-2 text-meta text-muted-foreground">
               <Info size={14} className="shrink-0" />
               {t('cron.banner')}
             </div>
@@ -256,8 +256,8 @@ function CronConnectionNotice({ machine }: { machine: string }) {
             : <WifiOff size={18} className="text-error" />}
         </span>
         <div className="min-w-0">
-          <div className="break-words text-sm font-medium">{t(connecting ? 'cron.connectingTo' : 'cron.disconnectedFrom', { name })}</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">{t(hint)}</div>
+          <div className="break-words text-body font-medium">{t(connecting ? 'cron.connectingTo' : 'cron.disconnectedFrom', { name })}</div>
+          <div className="mt-0.5 text-ui text-muted-foreground">{t(hint)}</div>
         </div>
       </div>
       {action && (
@@ -287,11 +287,11 @@ function JobCard({
       onClick={onOpen}
     >
       <div className="flex items-start gap-2">
-        <div className="flex-1 min-w-0 font-medium truncate">{job.name}</div>
+        <div className="flex-1 min-w-0 text-body font-medium truncate">{job.name}</div>
         {running && <Loader2 size={15} className="shrink-0 mt-0.5 animate-spin text-primary" />}
       </div>
 
-      <div className="mt-1.5 text-sm text-muted-foreground line-clamp-3 flex-1">{job.prompt}</div>
+      <div className="mt-1.5 text-ui text-muted-foreground line-clamp-3 flex-1">{job.prompt}</div>
 
       <div className="mt-3.5 flex items-center justify-between gap-2">
         <ScheduleBadge job={job} />
@@ -334,14 +334,14 @@ function JobDetail({
     <div className="max-w-4xl mx-auto w-full px-8 py-6">
       <button
         onClick={onBack}
-        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-ink transition -ml-1"
+        className="flex items-center gap-1 text-ui text-muted-foreground hover:text-ink transition -ml-1"
       >
         <ChevronLeft size={16} />
         {t('cron.back')}
       </button>
 
       <div className="mt-5 flex items-start justify-between gap-4">
-        <h1 className="serif text-3xl min-w-0 break-words">{job.name}</h1>
+        <h1 className="serif text-page min-w-0 break-words">{job.name}</h1>
         <div className="shrink-0 flex items-center gap-1">
           <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={t('cron.editTitle')} className="text-muted-foreground">
             <SquarePen />
@@ -360,18 +360,18 @@ function JobDetail({
         <Switch checked={job.enabled} onCheckedChange={onToggle} />
         <ScheduleBadge job={job} />
         {job.enabled && job.next_run && (
-          <span className="text-sm text-muted-foreground">{t('cron.nextRun', { time: fmtTime(job.next_run) })}</span>
+          <span className="text-ui text-muted-foreground">{t('cron.nextRun', { time: fmtTime(job.next_run) })}</span>
         )}
       </div>
 
       <div className="mt-8 pt-6 border-t border-line/30 grid grid-cols-1 md:grid-cols-[5fr_7fr] gap-10">
         <div>
-          <div className="text-sm text-muted-foreground mb-2">{t('cron.tabRuns')}</div>
+          <div className="text-ui text-muted-foreground mb-2">{t('cron.tabRuns')}</div>
           <RunRecords entries={entries} onPick={(tid) => onOpenRun(tid, job.id)} />
         </div>
         <div>
-          <div className="text-sm text-muted-foreground mb-2">{t('cron.prompt')}</div>
-          <div className="selectable text-[15px] leading-relaxed whitespace-pre-wrap break-words">{job.prompt}</div>
+          <div className="text-ui text-muted-foreground mb-2">{t('cron.prompt')}</div>
+          <div className="selectable text-body leading-relaxed whitespace-pre-wrap break-words">{job.prompt}</div>
         </div>
       </div>
     </div>
@@ -428,7 +428,7 @@ function JobFormDialog({
         </DialogHeader>
         <div className="space-y-4">
           {projectDir && (
-            <div className="text-xs text-muted-foreground">
+            <div className="text-meta text-muted-foreground">
               {t('cron.project')}
               <span className="ml-1.5 font-mono text-ink/80 break-all">{projectDir}</span>
             </div>
@@ -438,7 +438,7 @@ function JobFormDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('cron.namePlaceholder')}
-              className="w-full px-3 py-2 rounded-lg text-sm bg-canvas/60 border border-line/40 focus:border-primary/40 outline-none transition"
+              className="w-full px-3 py-2 rounded-lg text-ui bg-canvas/60 border border-line/40 focus:border-primary/40 outline-none transition"
             />
           </Field>
           <Field label={t('cron.schedule')} hint={t('cron.scheduleHint')} error={error}>
@@ -446,7 +446,7 @@ function JobFormDialog({
               value={schedule}
               onChange={(e) => setSchedule(e.target.value)}
               placeholder={t('cron.schedulePlaceholder')}
-              className={`w-full px-3 py-2 rounded-lg text-sm bg-canvas/60 border outline-none transition font-mono ${
+              className={`w-full px-3 py-2 rounded-lg text-ui bg-canvas/60 border outline-none transition font-mono ${
                 error ? 'border-error/60' : 'border-line/40 focus:border-primary/40'
               }`}
             />
@@ -457,7 +457,7 @@ function JobFormDialog({
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={t('cron.promptPlaceholder')}
               rows={5}
-              className="w-full px-3 py-2 rounded-lg text-sm bg-canvas/60 border border-line/40 focus:border-primary/40 outline-none transition resize-none"
+              className="w-full px-3 py-2 rounded-lg text-ui bg-canvas/60 border border-line/40 focus:border-primary/40 outline-none transition resize-none"
             />
           </Field>
           <div className="flex justify-end gap-2 pt-1">
@@ -490,12 +490,12 @@ function Field({
 }) {
   return (
     <label className="block">
-      <div className="text-xs text-muted-foreground mb-1.5">{label}</div>
+      <div className="text-ui text-muted-foreground mb-1.5">{label}</div>
       {children}
       {error ? (
-        <div className="text-xs text-error mt-1.5 break-words">{error}</div>
+        <div className="text-ui text-error mt-1.5 break-words">{error}</div>
       ) : (
-        hint && <div className="text-[11px] text-muted-foreground/70 mt-1.5">{hint}</div>
+        hint && <div className="text-meta text-muted-foreground/70 mt-1.5">{hint}</div>
       )}
     </label>
   )

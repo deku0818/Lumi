@@ -79,10 +79,10 @@ export function ProjectHomePage({
       <div className="max-w-4xl mx-auto w-full px-8 pt-4 pb-12">
         <div className="mb-5">
           <div className="flex items-center gap-2">
-            <h1 className="serif text-2xl select-none">{project.name}</h1>
+            <h1 className="serif text-page select-none">{project.name}</h1>
             {isDefault && <Star size={14} className="proj-star" fill="currentColor" />}
           </div>
-          <div className="mt-1 text-[11.5px] text-muted-foreground font-mono truncate" title={project.path}>
+          <div className="mt-1 text-meta text-muted-foreground font-mono truncate" title={project.path}>
             {project.path}
           </div>
         </div>
@@ -131,7 +131,7 @@ const ProjectSessionList = memo(function ProjectSessionList({
           </>
         )}
         {recent.length === 0 ? (
-          <div className="py-6 text-xs text-muted-foreground select-none">
+          <div className="py-6 text-ui text-muted-foreground select-none">
             {t('projhome.noSessions')}
           </div>
         ) : (
@@ -205,7 +205,7 @@ const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
                 <button
                   key={n}
                   onClick={() => setPromptTab(n)}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-mono transition ${
+                  className={`px-2 py-0.5 rounded-md text-meta font-mono transition ${
                     promptTab === n
                       ? 'bg-primary/15 text-primary'
                       : 'text-muted-foreground hover:bg-surface'
@@ -226,7 +226,7 @@ const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
           ) : prompt?.source && (
             <div
               onClick={() => setSheet({ mode: 'view', kind: 'prompt', name: promptTab })}
-              className="text-[11.5px] leading-relaxed text-ink/85 cursor-pointer hover:text-ink whitespace-pre-wrap [overflow-wrap:anywhere]"
+              className="text-meta leading-relaxed text-ink/85 cursor-pointer hover:text-ink whitespace-pre-wrap [overflow-wrap:anywhere]"
             >
               {prompt.body.trim()}
             </div>
@@ -247,7 +247,7 @@ const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
                 }`}
               >
                 <FileText size={11} className="shrink-0 text-muted-foreground/70" />
-                <span className="truncate font-mono text-[11.5px]">{m.name}</span>
+                <span className="truncate font-mono text-meta">{m.name}</span>
               </button>
             ))
           )}
@@ -270,8 +270,8 @@ const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
             cronJobs.map((j) => (
               <div key={j.id} className="flex items-center gap-2 py-1.5 pr-1.5 border-t border-line/40 first:border-0">
                 <button onClick={() => onOpenScheduled({ jobId: j.id })} className="flex-1 min-w-0 text-left">
-                  <div className="text-xs truncate">{j.name}</div>
-                  <div className="text-[10.5px] text-muted-foreground truncate">
+                  <div className="text-ui truncate">{j.name}</div>
+                  <div className="text-meta text-muted-foreground truncate">
                     {describeSchedule(j, t)}
                   </div>
                 </button>
@@ -301,7 +301,7 @@ const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
                   key={s.name}
                   title={s.description}
                   onClick={() => setSheet({ mode: 'view', kind: 'skill', name: s.name })}
-                  className="inline-flex items-center gap-1 max-w-full [overflow-wrap:anywhere] px-2.5 py-1 rounded-full bg-surface border border-line/70 text-[11px] font-mono text-ink/85 hover:border-primary/40 transition"
+                  className="inline-flex items-center gap-1 max-w-full [overflow-wrap:anywhere] px-2.5 py-1 rounded-full bg-surface border border-line/70 text-meta font-mono text-ink/85 hover:border-primary/40 transition"
                 >
                   {s.builtin && <Lock size={9} className="text-muted-foreground/70" />}
                   {s.name}
@@ -340,8 +340,8 @@ const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
                 >
                   <Icon size={11} className="shrink-0 mt-0.5 text-muted-foreground/70" />
                   <span className="min-w-0">
-                    <span className="block text-xs font-mono truncate">{a.name}</span>
-                    <span className="block text-[10.5px] text-muted-foreground truncate">{a.description}</span>
+                    <span className="block text-ui font-mono truncate">{a.name}</span>
+                    <span className="block text-meta text-muted-foreground truncate">{a.description}</span>
                   </span>
                 </button>
               )
@@ -366,9 +366,9 @@ const ProjectOverviewPanel = memo(function ProjectOverviewPanel({
 
 function SectionLabel({ children, count }: { children: React.ReactNode; count?: number }) {
   return (
-    <div className="flex items-baseline gap-2 mt-6 mb-1.5 text-xs text-muted-foreground font-medium select-none">
+    <div className="flex items-baseline gap-2 mt-6 mb-1.5 text-ui text-muted-foreground font-medium select-none">
       {children}
-      {count !== undefined && count > 0 && <span className="text-[10.5px] opacity-70">{count}</span>}
+      {count !== undefined && count > 0 && <span className="text-meta opacity-70">{count}</span>}
     </div>
   )
 }
@@ -386,13 +386,13 @@ function SessionRow({ s, onOpen }: { s: SessionMeta; onOpen: (tid: string) => vo
         <MessageSquare size={13} className="shrink-0 text-muted-foreground" />
       )}
       <span className="flex-1 min-w-0">
-        <span className="block text-[13px] truncate">{s.title || s.first_message}</span>
+        <span className="block text-body truncate">{s.title || s.first_message}</span>
         {s.title && s.first_message && (
-          <span className="block text-[11px] text-muted-foreground truncate">{s.first_message}</span>
+          <span className="block text-meta text-muted-foreground truncate">{s.first_message}</span>
         )}
       </span>
       {/* 现算相对时间：本地化跟随界面语言，且不会像后端快照那样越停越不准 */}
-      <span className="shrink-0 text-[10.5px] text-muted-foreground/70">
+      <span className="shrink-0 text-meta text-muted-foreground/70">
         {timeAgo(Date.parse(s.created_at) / 1000, lang)}
       </span>
     </button>
@@ -416,9 +416,9 @@ function Card({
     <div className={`${CARD_L1} px-3.5 py-3`}>
       <div className="flex items-center gap-1.5 mb-2 select-none">
         <span className="text-muted-foreground">{icon}</span>
-        <span className="text-xs font-semibold">{title}</span>
+        <span className="text-ui font-semibold">{title}</span>
         {count !== undefined && count > 0 && (
-          <span className="text-[10.5px] text-muted-foreground/70">{count}</span>
+          <span className="text-meta text-muted-foreground/70">{count}</span>
         )}
         <span className="ml-auto">{action}</span>
       </div>
@@ -501,7 +501,7 @@ function ProjectAgentMenu({ api, path, enabled, onCreate }: {
 }
 
 function EmptyHint({ children }: { children: React.ReactNode }) {
-  return <div className="text-[11.5px] text-muted-foreground/80 italic select-none">{children}</div>
+  return <div className="text-meta text-muted-foreground/80 italic select-none">{children}</div>
 }
 
 // ── 详情浮层：查看 / 编辑 / 删除 / 复制内置 / 新建，四类资源共用 ──
@@ -685,7 +685,7 @@ function SheetBody({ api, path, sheet, onClose, onChanged, onSwitch }: SheetProp
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder={t('projhome.namePlaceholder')}
-            className={`bg-canvas/60 border rounded-lg px-2.5 py-1 text-[13px] font-mono outline-none w-64 ${
+            className={`bg-canvas/60 border rounded-lg px-2.5 py-1 text-ui font-mono outline-none w-64 ${
               newName.trim() && !validNewName
                 ? 'border-destructive/60'
                 : 'border-line focus:border-primary/40'
@@ -701,20 +701,20 @@ function SheetBody({ api, path, sheet, onClose, onChanged, onSwitch }: SheetProp
                 <ArrowLeft size={15} />
               </SheetBtn>
             )}
-            <DialogTitle className="text-[13.5px] font-mono font-semibold">{sheet.name}</DialogTitle>
+            <DialogTitle className="text-body font-mono font-semibold tracking-normal">{sheet.name}</DialogTitle>
           </>
         )}
         {builtin && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted-foreground/12 text-[10px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted-foreground/12 text-meta text-muted-foreground">
             <Lock size={9} />
             {t(badgeKey)}
           </span>
         )}
         {res?.path && !creating && (
-          <span className="text-[10.5px] text-muted-foreground/70 font-mono truncate">{res.path}</span>
+          <span className="text-meta text-muted-foreground/70 font-mono truncate">{res.path}</span>
         )}
         {creating && (
-          <span className="text-[10.5px] text-muted-foreground/70 font-mono">
+          <span className="text-meta text-muted-foreground/70 font-mono">
             {kind === 'skill' ? '.lumi/skills/…/SKILL.md' : '.lumi/agents/….md'}
           </span>
         )}
@@ -737,7 +737,7 @@ function SheetBody({ api, path, sheet, onClose, onChanged, onSwitch }: SheetProp
 
       {/* 删除确认条 */}
       {confirming && (
-        <div className="flex items-center gap-2.5 px-5 py-2.5 text-xs bg-destructive/10 border-b border-destructive/30">
+        <div className="flex items-center gap-2.5 px-5 py-2.5 text-ui bg-destructive/10 border-b border-destructive/30">
           <span className="flex-1">
             {t('projhome.deleteConfirm', { name: sheet.mode === 'view' ? sheet.name : '' })}
           </span>
@@ -752,7 +752,7 @@ function SheetBody({ api, path, sheet, onClose, onChanged, onSwitch }: SheetProp
 
       {/* 内置提示条 */}
       {builtin && !confirming && (kind === 'skill' || kind === 'agent') && (
-        <div className="flex items-center gap-2.5 px-5 py-2.5 text-[11.5px] text-muted-foreground border-b border-line/60">
+        <div className="flex items-center gap-2.5 px-5 py-2.5 text-meta text-muted-foreground border-b border-line/60">
           {t(tipKey, {
             kind: kindLabel,
           })}
@@ -778,7 +778,7 @@ function SheetBody({ api, path, sheet, onClose, onChanged, onSwitch }: SheetProp
                   setFile(f === 'SKILL.md' ? '' : f)
                   setEditing(false)
                 }}
-                className={`block w-full text-left px-2 py-1 rounded-md text-[11px] font-mono truncate transition ${
+                className={`block w-full text-left px-2 py-1 rounded-md text-meta font-mono truncate transition ${
                   (file || 'SKILL.md') === f
                     ? 'bg-primary/12 text-primary'
                     : 'text-muted-foreground hover:bg-surface hover:text-ink'
@@ -799,7 +799,7 @@ function SheetBody({ api, path, sheet, onClose, onChanged, onSwitch }: SheetProp
                   if (creating) setTextDirty(true) // 动过正文后模板不再跟随名字
                 }}
                 spellCheck={false}
-                className="flex-1 resize-none outline-none bg-canvas/50 px-4 py-3 font-mono text-[11.5px] leading-relaxed selectable"
+                className="flex-1 resize-none outline-none bg-canvas/50 px-4 py-3 font-mono text-ui leading-relaxed selectable"
               />
               <div className="flex justify-end gap-2 px-4 py-2.5 border-t border-line/60">
                 <Button variant="outline" size="sm" onClick={() => (creating ? onClose() : setEditing(false))}>
@@ -824,7 +824,7 @@ function SheetBody({ api, path, sheet, onClose, onChanged, onSwitch }: SheetProp
               <EmptyHint>{t('projhome.memoryMissing')}</EmptyHint>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto px-5 py-4 md text-[12.5px] selectable animate-in fade-in">
+            <div className="flex-1 overflow-y-auto px-5 py-4 md text-body selectable animate-in fade-in">
               <Markdown preserveLineBreaks onFileLink={kind === 'memory' ? openMemoryFile : undefined}>
                 {res.body}
               </Markdown>

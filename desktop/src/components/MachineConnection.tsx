@@ -18,7 +18,7 @@ export function MachineConnection({ machine, focusSidebar }: { machine: Machine;
   return (
     <Dialog>
       {state !== 'connected' && <DialogTrigger asChild>
-        <button ref={trigger} className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-xs text-ink hover:bg-surface">
+        <button ref={trigger} className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-ui text-ink hover:bg-surface">
           <MachineMark id={machine.id} size={14} />
           <span className="truncate">{machine.name}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
@@ -57,8 +57,8 @@ function GatewayProgress({ id }: { id: string }) {
           <StatusDot tone={scope === 'connected' ? 'ok' : scope === 'stopped' ? 'error' : 'warn'} />
           {t(scope === 'connected' ? 'connection.connected' : scope === 'stopped' ? 'sidebar.disconnected' : 'sidebar.connecting')}
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">{t(hint)}</p>
-        {connection && <div className="mt-2 font-mono text-xs text-muted-foreground">Gateway · {connection}{error && ` / ${error}`}</div>}
+        <p className="mt-1 text-ui text-muted-foreground">{t(hint)}</p>
+        {connection && <div className="mt-2 font-mono text-meta text-muted-foreground">Gateway · {connection}{error && ` / ${error}`}</div>}
       </div>
       {retry && <RetryButton run={retry} />}
     </>

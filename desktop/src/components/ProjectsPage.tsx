@@ -70,10 +70,10 @@ export function ProjectsPage({
     <div className="flex-1 overflow-auto">
       <div className="max-w-3xl mx-auto w-full px-8 pt-4 pb-10">
         <div className="flex items-center gap-2 mb-5">
-          <h1 className="serif text-2xl flex-1 select-none">{t('projects.title')}</h1>
+          <h1 className="serif text-page flex-1 select-none">{t('projects.title')}</h1>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-muted-foreground hover:bg-surface/70 hover:text-ink transition outline-none">
+              <button className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-ui text-muted-foreground hover:bg-surface/70 hover:text-ink transition outline-none">
                 {t(sort === 'recent' ? 'projects.sortRecent' : 'projects.sortName')}
                 <ChevronDown size={13} />
               </button>
@@ -105,12 +105,12 @@ export function ProjectsPage({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('projects.search')}
-            className="flex-1 bg-transparent outline-none text-ink text-sm"
+            className="flex-1 bg-transparent outline-none text-ink text-ui"
           />
         </div>
 
         {!shown ? null : shown.length === 0 ? (
-          <div className="py-20 text-center text-sm text-muted-foreground select-none">
+          <div className="py-20 text-center text-ui text-muted-foreground select-none">
             {t('projects.empty')}
           </div>
         ) : (
@@ -177,7 +177,7 @@ function ProjectCard({
           {renaming ? (
             <RenameInput initial={project.name} onResolve={onRenameDone} />
           ) : (
-            <span className="truncate text-[13.5px] font-semibold">{project.name}</span>
+            <span className="truncate text-body font-semibold">{project.name}</span>
           )}
           {project.default && !renaming && (
             <span className="relative inline-flex shrink-0 proj-star-wrap" title={t('projects.default')}>
@@ -186,12 +186,12 @@ function ProjectCard({
           )}
         </div>
         <div
-          className="mt-2 truncate text-[11.5px] text-muted-foreground font-mono"
+          className="mt-2 truncate text-meta text-muted-foreground font-mono"
           title={project.path}
         >
           {project.path}
         </div>
-        <div className="mt-1.5 text-[11px] text-muted-foreground/75">
+        <div className="mt-1.5 text-meta text-muted-foreground/75">
           {timeAgo(project.last_used, lang)}
         </div>
       </Card>

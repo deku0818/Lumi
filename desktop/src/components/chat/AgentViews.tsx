@@ -32,11 +32,11 @@ const agentName = (args: unknown, i: number): string =>
 // 子代理完成态的纯单行（不可展开）：静止光点 + 标签 + 详情 + 统计。单个与并发共用。
 function DoneCard({ label, detail, stats }: { label: string; detail: string; stats: string }) {
   return (
-    <div className={`${CARD_L1} flex items-center gap-2.5 px-3 py-2`}>
+    <div className={`${CARD_L1} flex items-center gap-2.5 px-3 py-2 text-ui`}>
       <span className="lumi-orb lumi-orb-idle" />
       <span className="font-medium shrink-0">{label}</span>
       <span className="text-muted-foreground truncate flex-1">{detail}</span>
-      {stats && <span className="text-muted-foreground text-xs tabular-nums shrink-0">{stats}</span>}
+      {stats && <span className="text-muted-foreground text-meta tabular-nums shrink-0">{stats}</span>}
     </div>
   )
 }
@@ -54,11 +54,11 @@ function SingleAgent({ item }: { item: ToolItem }) {
     return <DoneCard label={t('subagent.label')} detail={title} stats={stats} />
   }
   return (
-    <div className={`${CARD_L1} overflow-hidden`}>
+    <div className={`${CARD_L1} overflow-hidden text-ui`}>
       <div className="flex items-center gap-2.5 px-3 py-2">
         <span className="lumi-orb" />
         <span className="font-medium flex-1 truncate">{title}</span>
-        {stats && <span className="text-muted-foreground text-xs tabular-nums shrink-0">{stats}</span>}
+        {stats && <span className="text-muted-foreground text-meta tabular-nums shrink-0">{stats}</span>}
       </div>
       {children.length > 0 && <RunningWindow children={children} />}
     </div>
@@ -79,11 +79,11 @@ function AgentFleet({ items }: { items: ToolItem[] }) {
     return <DoneCard label={t('subagent.agentsDone', { n: items.length })} detail={names} stats={stats} />
   }
   return (
-    <div className={`${CARD_L1} overflow-hidden`}>
+    <div className={`${CARD_L1} overflow-hidden text-ui`}>
       <div className="flex items-center gap-2.5 px-3 py-2">
         <span className="lumi-orb" />
         <span className="font-medium flex-1">{t('subagent.running', { n: items.length })}</span>
-        {stats && <span className="text-muted-foreground text-xs tabular-nums shrink-0">{stats}</span>}
+        {stats && <span className="text-muted-foreground text-meta tabular-nums shrink-0">{stats}</span>}
       </div>
       <div className="border-t border-line/70">
         {items.map((it, i) => (
@@ -110,11 +110,11 @@ function FleetRow({ item, name }: { item: ToolItem; name: string }) {
     <div className="flex items-center gap-2.5 px-3 py-1.5 border-t border-line/40 first:border-t-0">
       <span className={`subagent-dot ${running ? 'subagent-dot-run' : 'subagent-dot-done'}`} />
       <span className="font-medium shrink-0 w-20 truncate">{name}</span>
-      <span className="flex items-center gap-1.5 text-muted-foreground text-xs flex-1 min-w-0">
+      <span className="flex items-center gap-1.5 text-muted-foreground flex-1 min-w-0">
         <Icon size={13} className={`shrink-0 ${running ? 'text-primary' : 'text-success/80'}`} />
         <span className="truncate">{action}</span>
       </span>
-      <span className="text-muted-foreground text-[11px] tabular-nums shrink-0">
+      <span className="text-muted-foreground text-meta tabular-nums shrink-0">
         {children.length} {t('subagent.tool')}
       </span>
     </div>
@@ -185,7 +185,7 @@ function SubToolRow({ child }: { child: SubTool }) {
   const running = !child.done
   const Icon = child.done && !child.error ? Check : toolIcon(child.name)
   return (
-    <div className="flex items-center gap-2.5 px-1.5 py-1 text-sm">
+    <div className="flex items-center gap-2.5 px-1.5 py-1">
       <Icon
         size={15}
         className={`shrink-0 ${running ? 'text-primary' : child.error ? 'text-error' : 'text-success/80'}`}

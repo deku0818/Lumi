@@ -191,7 +191,7 @@ export function McpPanel({
 
       {/* 作用范围行：与实体卡同一张卡壳 token，免得透明度组合独自漂移 */}
       <div className={cn(CARD_L2, 'flex items-center gap-3 mb-4 px-3 py-2.5')}>
-        <span className="text-xs text-muted-foreground shrink-0">{t('mcp.scope')}</span>
+        <span className="text-ui text-muted-foreground shrink-0">{t('mcp.scope')}</span>
         <SegmentedControl
           className="shrink-0"
           value={scope}
@@ -206,7 +206,7 @@ export function McpPanel({
         {/* 绝对路径可能很长（Windows 尤甚），行内截断 + title 悬停看全 */}
         <span
           title={path}
-          className="ml-auto min-w-0 truncate font-mono text-[10.5px] text-muted-foreground"
+          className="ml-auto min-w-0 truncate font-mono text-meta text-muted-foreground"
         >
           {path}
         </span>
@@ -463,20 +463,20 @@ function ParamItem({ p, depth }: { p: ParamNode; depth: number }) {
   return (
     <div className="py-2">
       <div className="flex items-baseline gap-2">
-        <span className="font-mono text-xs font-medium text-ink">{p.name}</span>
+        <span className="font-mono text-ui font-medium text-ink">{p.name}</span>
         {p.type && (
-          <span className="rounded-[5px] bg-info/10 px-1.5 py-px font-mono text-[10.5px] text-info">
+          <span className="rounded-[5px] bg-info/10 px-1.5 py-px font-mono text-meta text-info">
             {p.type}
           </span>
         )}
-        <span className={`text-[10px] ${p.required ? 'text-primary' : 'text-muted-foreground'}`}>
+        <span className={`text-meta ${p.required ? 'text-primary' : 'text-muted-foreground'}`}>
           {t(p.required ? 'mcp.required' : 'mcp.optional')}
         </span>
         {p.children.length > 0 && (
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
-            className="inline-flex items-center gap-1 rounded-full border border-line bg-panel px-2 py-px text-[10.5px] text-muted-foreground hover:border-separator hover:text-ink"
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-panel px-2 py-px text-meta text-muted-foreground hover:border-separator hover:text-ink"
           >
             <ChevronRight size={9} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
             {t('mcp.fields', { n: p.children.length })}
@@ -484,7 +484,7 @@ function ParamItem({ p, depth }: { p: ParamNode; depth: number }) {
         )}
       </div>
       {p.description && (
-        <div className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+        <div className="mt-0.5 text-meta leading-relaxed text-muted-foreground">
           {p.description}
         </div>
       )}
@@ -524,13 +524,13 @@ function CapItem({
             size={12}
             className={`shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
           />
-          <span className="min-w-0 truncate font-mono text-xs text-ink">{name}</span>
-          <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+          <span className="min-w-0 truncate font-mono text-ui text-ink">{name}</span>
+          <span className="ml-auto shrink-0 text-meta text-muted-foreground">
             {params.length > 0 ? t('mcp.params', { n: params.length }) : t('mcp.noParams')}
           </span>
         </div>
         <div
-          className={`mt-0.5 ml-5 min-h-[1.6em] text-[11.5px] leading-relaxed text-muted-foreground ${open ? '' : 'truncate'}`}
+          className={`mt-0.5 ml-5 min-h-[1.6em] text-meta leading-relaxed text-muted-foreground ${open ? '' : 'truncate'}`}
         >
           {description}
         </div>
@@ -597,7 +597,7 @@ function TestDialog({
     label: (
       <>
         {t(`mcp.${val}`)}
-        <span className={`rounded-full border px-1.5 text-[10.5px] ${tab === val ? 'border-primary/50 text-primary' : 'border-line'}`}>
+        <span className={`rounded-full border px-1.5 text-meta ${tab === val ? 'border-primary/50 text-primary' : 'border-line'}`}>
           {count}
         </span>
       </>
@@ -619,7 +619,7 @@ function TestDialog({
       }
     >
       {/* 状态行：连接中（lumi-orb）→ 成功（server 信息 + 耗时）/ 失败（错误详情） */}
-      <div className="flex min-h-5 shrink-0 items-center gap-2 text-xs">
+      <div className="flex min-h-5 shrink-0 items-center gap-2 text-ui">
         {result === null ? (
           <>
             <Loading />
@@ -629,7 +629,7 @@ function TestDialog({
           <>
             <StatusDot tone="ok" className="size-2" />
             <span className="text-success">{t('mcp.connected')}</span>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-meta text-muted-foreground">
               {result.server?.name} v{result.server?.version} · {result.latency_ms}ms
             </span>
           </>
@@ -642,7 +642,7 @@ function TestDialog({
       </div>
 
       {result !== null && !result.ok && (
-        <div className="mt-3 max-h-40 overflow-auto rounded-lg border border-error/25 bg-error/10 px-3 py-2 font-mono text-[11px] leading-relaxed text-error">
+        <div className="mt-3 max-h-40 overflow-auto rounded-lg border border-error/25 bg-error/10 px-3 py-2 font-mono text-meta leading-relaxed text-error">
           {result.error}
         </div>
       )}
@@ -661,7 +661,7 @@ function TestDialog({
           />
 
           <TextInput
-            className="mt-3 h-8 shrink-0 text-xs"
+            className="mt-3 h-8 shrink-0 text-ui"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('mcp.filter')}
@@ -690,15 +690,15 @@ function TestDialog({
             {tab === 'resources' &&
               resources.map((r: McpResourceInfo) => (
                 <div key={r.uri} className="flex items-baseline gap-2 px-2 py-1.5">
-                  <span className="font-mono text-[11.5px] text-ink">{r.uri}</span>
+                  <span className="font-mono text-meta text-ink">{r.uri}</span>
                   {r.mime_type && <Pill tag>{r.mime_type}</Pill>}
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+                  <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
                     {r.description || r.name}
                   </span>
                 </div>
               ))}
             {active.length === 0 && (
-              <div className="py-6 text-center text-[11.5px] text-muted-foreground">
+              <div className="py-6 text-center text-meta text-muted-foreground">
                 {t(query ? 'mcp.noMatch' : 'mcp.noCapability')}
               </div>
             )}
@@ -930,7 +930,7 @@ function ServerForm({
               <button
                 type="button"
                 onClick={() => setAdvOpen((o) => !o)}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-ink"
+                className="flex items-center gap-1.5 text-ui text-muted-foreground hover:text-ink"
               >
                 <ChevronDown
                   size={13}
@@ -979,7 +979,7 @@ function ServerForm({
               spellCheck={false}
               value={json}
               onChange={(e) => setJson(e.target.value)}
-              className="w-full min-h-[220px] px-3 py-2 rounded-lg text-[12px] font-mono leading-relaxed bg-canvas/50 text-ink border border-line/50 outline-none transition focus:border-primary/50 resize-y"
+              className="w-full min-h-[220px] px-3 py-2 rounded-lg text-ui font-mono leading-relaxed bg-canvas/50 text-ink border border-line/50 outline-none transition focus:border-primary/50 resize-y"
             />
           </Field>
         )}
@@ -1006,13 +1006,13 @@ function KvEditor({
       {rows.map((r, i) => (
         <div key={i} className="grid grid-cols-[1fr_1.3fr_auto] gap-1.5 items-center">
           <TextInput
-            className="h-8 font-mono text-xs"
+            className="h-8 font-mono text-ui"
             value={r.k}
             onChange={(e) => set(i, { k: e.target.value })}
             placeholder={keyPlaceholder}
           />
           <TextInput
-            className="h-8 font-mono text-xs"
+            className="h-8 font-mono text-ui"
             value={r.v}
             onChange={(e) => set(i, { v: e.target.value })}
             placeholder="value"
@@ -1027,7 +1027,7 @@ function KvEditor({
       ))}
       <button
         onClick={() => onChange([...rows, { k: '', v: '' }])}
-        className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-md border border-dashed border-line text-[11.5px] text-muted-foreground hover:text-ink hover:border-separator"
+        className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-md border border-dashed border-line text-meta text-muted-foreground hover:text-ink hover:border-separator"
       >
         <Plus size={13} />
         {t('mcp.addRow')}

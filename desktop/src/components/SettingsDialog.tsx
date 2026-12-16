@@ -75,7 +75,7 @@ export function SettingsDialog({
             variant="line"
             className="w-48 h-full group-data-vertical/tabs:h-full shrink-0 flex-col items-stretch justify-start gap-0.5 rounded-none bg-canvas border-r border-line/30 p-3"
           >
-            <div className="px-2 pt-1 pb-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            <div className="px-2 pt-1 pb-2 text-meta font-medium text-muted-foreground uppercase tracking-wide">
               {t('settings.title')}
             </div>
             <TabsTrigger value="general" className={navClass}>

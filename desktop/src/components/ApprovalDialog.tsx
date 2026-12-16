@@ -70,15 +70,15 @@ export function ApprovalDialog({
             <div key={i} className="flex min-w-0 items-center gap-2.5">
               <span
                 className={cn(
-                  'inline-flex shrink-0 items-center gap-1.5 text-xs font-medium before:size-1.5 before:rounded-full before:bg-current',
+                  'inline-flex shrink-0 items-center gap-1.5 text-ui font-medium before:size-1.5 before:rounded-full before:bg-current',
                   decisions[i] === 'approve' ? 'text-success' : 'text-error',
                 )}
               >
                 {decisions[i] === 'approve' ? t('approval.allow') : t('approval.reject')}
               </span>
               <div className="min-w-0 flex-1 font-mono">
-                <div className="truncate text-[13px] font-medium">{c.name}</div>
-                <div className="truncate text-xs text-muted-foreground">
+                <div className="truncate text-ui font-medium">{c.name}</div>
+                <div className="truncate text-meta text-muted-foreground">
                   {/* 摘要行只露一行：截断长值，别把整份文件内容塞进被 truncate 藏掉的文本节点 */}
                   {argEntries(c).map(([, v]) => clip(argText(v), 200)).join(' · ')}
                 </div>
@@ -103,8 +103,8 @@ function CallDetail({ call }: { call: ToolCallBrief }) {
           <Wrench className="size-[15px]" />
         </span>
         <div className="min-w-0">
-          <div className="truncate font-mono text-[13.5px] font-semibold">{call.name}</div>
-          <div className="text-xs text-muted-foreground">{t('approval.params', { n: args.length })}</div>
+          <div className="truncate font-mono text-ui font-semibold">{call.name}</div>
+          <div className="text-meta text-muted-foreground">{t('approval.params', { n: args.length })}</div>
         </div>
       </div>
       {args.length > 0 && (
@@ -112,16 +112,16 @@ function CallDetail({ call }: { call: ToolCallBrief }) {
           {args.map(([k, v]) => (
             <div
               key={k}
-              className="grid grid-cols-[minmax(64px,auto)_1fr] items-baseline gap-3 px-3 py-2 font-mono text-[12.5px]"
+              className="grid grid-cols-[minmax(64px,auto)_1fr] items-baseline gap-3 px-3 py-2 font-mono text-ui"
             >
-              <span className="text-xs text-muted-foreground">{k}</span>
+              <span className="text-meta text-muted-foreground">{k}</span>
               <FoldValue text={argText(v)} />
             </div>
           ))}
         </div>
       )}
       {(call.warnings ?? []).map((w, i) => (
-        <div key={i} className="mt-1.5 text-xs text-primary/90">
+        <div key={i} className="mt-1.5 text-ui text-primary/90">
           {w}
         </div>
       ))}
@@ -168,7 +168,7 @@ function FoldValue({ text }: { text: string }) {
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className="mt-1 font-sans text-xs text-primary hover:underline"
+          className="mt-1 font-sans text-meta text-primary hover:underline"
         >
           {toggleLabel()}
         </button>

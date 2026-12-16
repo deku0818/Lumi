@@ -49,7 +49,7 @@ function ModeSetting({ machine, gw }: { machine: string; gw?: Gateway }) {
     }
   }
 
-  if (error) return <p className="text-sm text-[var(--color-error)]">{error}</p>
+  if (error) return <p className="text-ui text-[var(--color-error)]">{error}</p>
   if (!mode) return <Loading />
   return (
     <>
@@ -66,7 +66,7 @@ function ModeSetting({ machine, gw }: { machine: string; gw?: Gateway }) {
         </fieldset>
       </Row>
       {mode === 'privileged' && (
-        <p className="mt-2 text-xs text-[var(--color-error)]">{t('settings.unattendedWarning')}</p>
+        <p className="mt-2 text-ui text-[var(--color-error)]">{t('settings.unattendedWarning')}</p>
       )}
     </>
   )

@@ -38,7 +38,7 @@ export function CommandMenu({
             }`}
           >
             <span className="text-primary font-medium shrink-0">/{cmd.name}</span>
-            <span className="text-xs text-muted-foreground truncate">{cmd.description}</span>
+            <span className="text-meta text-muted-foreground truncate">{cmd.description}</span>
           </button>
         ))}
       </div>

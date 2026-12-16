@@ -15,8 +15,8 @@ import { QuestionContent } from './QuestionContent'
 
 function SubagentHeading({ agent }: { agent: SubagentSummary }) {
   return <span className="flex min-w-0 items-center gap-2" title={agent.cwd}>
-    <span className="min-w-0 truncate text-[13px] font-semibold" title={agent.title || agent.name}>{agent.title || agent.name}</span>
-    {agent.title && <span className="shrink-0 rounded-[5px] bg-ink/5 px-1.5 text-[11.5px] font-normal text-muted-foreground">{agent.name}</span>}
+    <span className="min-w-0 truncate text-ui font-semibold" title={agent.title || agent.name}>{agent.title || agent.name}</span>
+    {agent.title && <span className="shrink-0 rounded-[5px] bg-ink/5 px-1.5 text-meta font-normal text-muted-foreground">{agent.name}</span>}
   </span>
 }
 
@@ -37,7 +37,7 @@ export function SubagentsSection({ agents, timelines = {}, selectedId, error, on
   if (!agents.length && !error) return null
   return <RailSection title={t('subagent.title')} count={count}>
     <div className="space-y-2">
-      {error && <p role="alert" className="px-2 text-xs text-error break-words">{error}</p>}
+      {error && <p role="alert" className="px-2 text-ui text-error break-words">{error}</p>}
       {agents.map(agent => <AgentCard key={agent.agent_id} agent={agent} selected={agent.agent_id === selectedId}
         round={timelines[agent.agent_id]?.rounds.find(round => round.id === agent.active_turn_id)} onSelect={onSelect} onStop={onStop} />)}
     </div>
@@ -58,10 +58,10 @@ function AgentCard({ agent, round, selected, onSelect, onStop }: {
       <SubagentHeading agent={agent} />
     </button>
     {status === 'running' && <div className="px-2.5 pb-3"><SubagentActivity round={round} /></div>}
-    {(status === 'queued' || status === 'running' && agent.queued_count > 0) && <p className="px-2.5 pb-2 text-xs text-muted-foreground">
+    {(status === 'queued' || status === 'running' && agent.queued_count > 0) && <p className="px-2.5 pb-2 text-meta text-muted-foreground">
       {agent.queued_count > 0 ? t('subagent.queuedCount', { n: agent.queued_count }) : t('subagent.status.queued')}
     </p>}
-    {(error || status === 'cancelled') && <p role={error ? 'alert' : 'status'} className={`px-2.5 pb-2 text-xs ${error ? 'text-error' : 'text-muted-foreground'}`}>{t(`subagent.status.${status}`)}</p>}
+    {(error || status === 'cancelled') && <p role={error ? 'alert' : 'status'} className={`px-2.5 pb-2 text-meta ${error ? 'text-error' : 'text-muted-foreground'}`}>{t(`subagent.status.${status}`)}</p>}
     <SubagentStop agent={agent} onStop={onStop} compact />
   </article>
 }
@@ -85,7 +85,7 @@ function SubagentStop({ agent, onStop, compact = false }: {
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>{t('subagent.stop')}</TooltipContent>
     </Tooltip>
-    {error && <p role="alert" className="px-2 pb-2 text-xs text-error break-words">{error}</p>}
+    {error && <p role="alert" className="px-2 pb-2 text-ui text-error break-words">{error}</p>}
   </>
 }
 
@@ -136,7 +136,7 @@ export function SubagentDetail({ agent, detail, remote, online, onBack, onRetry,
       <div className="min-w-0 flex-1"><SubagentHeading agent={agent} /></div>
       {!remote && agent.executor === 'codex' && nativeId && window.lumi.openCodexThread && <Button className="titlebar-interactive" variant="ghost" size="icon-sm" title={t('subagent.nativeOpen')} aria-label={t('subagent.nativeOpen')} onClick={() => { setNativeError(''); void window.lumi.openCodexThread!(nativeId).catch(error => setNativeError(errorMessage(error))) }}><ExternalLink size={14} /></Button>}
     </header>
-    {(!online || detail.error || nativeError) && <div role="alert" className="shrink-0 px-4 py-2 text-xs text-error break-words">{detail.error || nativeError || t('subagent.disconnected')}<button className="ml-2 underline" onClick={onRetry}>{t('subagent.retry')}</button></div>}
+    {(!online || detail.error || nativeError) && <div role="alert" className="shrink-0 px-4 py-2 text-ui text-error break-words">{detail.error || nativeError || t('subagent.disconnected')}<button className="ml-2 underline" onClick={onRetry}>{t('subagent.retry')}</button></div>}
     <div className="app-canvas relative flex min-h-0 flex-1">
       <div ref={scroll} className="min-w-0 flex-1 overflow-auto" onScroll={() => {
         if (restored.current !== position) return
@@ -147,12 +147,12 @@ export function SubagentDetail({ agent, detail, remote, online, onBack, onRetry,
       }}>
         <ChatContent>
           {detail.rounds.map(round => <RoundView key={round.id} round={round} workspaceDir={agent.cwd} onOpenFile={onOpenFile} />)}
-          {!detail.rounds.length && <p className="text-xs text-muted-foreground">{t(detail.loading ? 'subagent.loading' : 'subagent.empty')}</p>}
+          {!detail.rounds.length && <p className="text-ui text-muted-foreground">{t(detail.loading ? 'subagent.loading' : 'subagent.empty')}</p>}
         </ChatContent>
       </div>
       {jump && <button className="scroll-jump absolute bottom-3 left-1/2 -translate-x-1/2" title={t('chat.toBottom')} onClick={() => { position.pinned = true; scroll.current?.scrollTo({ top: scroll.current.scrollHeight }); setJump(false) }}><ChevronDown size={16} /></button>}
     </div>
-    <footer className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-line/50 px-4 py-2 text-[10px] text-muted-foreground"><Eye size={12} />{t('subagent.readonly')}
+    <footer className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-line/50 px-4 py-2 text-meta text-muted-foreground"><Eye size={12} />{t('subagent.readonly')}
       <SubagentStop agent={agent} onStop={onStop} />
     </footer>
   </section>

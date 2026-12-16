@@ -104,8 +104,8 @@ export function ClarifyDialog({
           onPick={step.jump}
           rows={questions.map((qq, qi) => (
             <div key={qi} className="min-w-0">
-              <div className="truncate text-xs text-muted-foreground">{qq.question}</div>
-              <div className="mt-0.5 truncate text-[13px]">
+              <div className="truncate text-meta text-muted-foreground">{qq.question}</div>
+              <div className="mt-0.5 truncate text-ui">
                 {answerLabels(qq, sel[qi], custom[qi]).join('、')}
               </div>
             </div>
@@ -142,7 +142,7 @@ export function ClarifyDialog({
                 value={custom[step.index]}
                 onChange={(e) => type(step.index, e.target.value)}
                 placeholder={t('clarify.customPlaceholder')}
-                className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground/80"
+                className="min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground/80"
               />
             </label>
           </div>

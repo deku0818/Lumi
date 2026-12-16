@@ -58,7 +58,7 @@ export function ModelPicker({
       <DropdownMenuTrigger asChild>
         <button
           title={t('model.switch')}
-          className="group flex items-center gap-1.5 max-w-60 px-2 py-1 rounded-lg text-[13px] text-muted-foreground hover:text-ink hover:bg-canvas/60 transition outline-none"
+          className="group flex items-center gap-1.5 max-w-60 px-2 py-1 rounded-lg text-ui text-muted-foreground hover:text-ink hover:bg-canvas/60 transition outline-none"
         >
           {multi && <MachineMark id={machine.id} color={machine.color} size={15} />}
           <span className="truncate">{active.model || t('model.default')}</span>
@@ -76,10 +76,10 @@ export function ModelPicker({
         <div className="flex items-center gap-2 px-2 py-1.5 mb-1 border-b border-line/60">
           <MachineMark id={machine.id} color={machine.color} size={15} />
           <div className="min-w-0">
-            <div className="truncate text-[12.5px] font-medium">
+            <div className="truncate text-ui font-medium">
               {multi ? `${project} · ${machine.name}` : project}
             </div>
-            <div className="text-[10.5px] text-muted-foreground">{t(multi ? 'model.onProjectMachine' : 'model.onProject')}</div>
+            <div className="text-meta text-muted-foreground">{t(multi ? 'model.onProjectMachine' : 'model.onProject')}</div>
           </div>
         </div>
         {/* 当前模型 */}
@@ -87,7 +87,7 @@ export function ModelPicker({
           <div className="flex-1 min-w-0">
             <div className="truncate">{active.model || t('model.default')}</div>
             {activeProfile && (
-              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <div className="mt-0.5 flex items-center gap-1.5 text-meta text-muted-foreground">
                 <ProviderLogo
                   preset={activeProfile.preset}
                   compatibility={activeProfile.compatibility}
@@ -106,12 +106,12 @@ export function ModelPicker({
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <span className="flex-1">{isToggle ? 'Thinking' : 'Effort'}</span>
-              <span className="text-xs text-muted-foreground mr-1">
+              <span className="text-meta text-muted-foreground mr-1">
                 {levelLabel(effort, t)}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
-              <div className="px-2 py-1.5 text-[11px] text-muted-foreground border-b border-line/60 mb-1">
+              <div className="px-2 py-1.5 text-meta text-muted-foreground border-b border-line/60 mb-1">
                 {isToggle ? t('effort.toggleDesc') : t('effort.desc')}
               </div>
               {levels.map((lv) =>
@@ -124,7 +124,7 @@ export function ModelPicker({
                       <span className="lumi-orb shrink-0" />
                       <span className="flex-1">
                         <span className="text-primary font-medium">{levelLabel('ultra', t)}</span>
-                        <span className="block text-[11px] text-muted-foreground">
+                        <span className="block text-meta text-muted-foreground">
                           {t('effort.ultraDesc')}
                         </span>
                       </span>
@@ -147,14 +147,14 @@ export function ModelPicker({
           <DropdownMenuSubTrigger>{t('model.more')}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-60 max-h-80 overflow-auto">
             {providers.length === 0 && (
-              <div className="px-2 py-1.5 text-xs text-muted-foreground">
+              <div className="px-2 py-1.5 text-ui text-muted-foreground">
                 {t('providers.none')}
               </div>
             )}
             {providers.map((p, i) => (
               <DropdownMenuGroup key={p.id}>
                 {i > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuLabel className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground/70">
+                <DropdownMenuLabel className="flex items-center gap-1.5 text-meta uppercase tracking-wide text-muted-foreground/70">
                   <ProviderLogo
                     preset={p.preset}
                     compatibility={p.compatibility}
@@ -164,7 +164,7 @@ export function ModelPicker({
                   <span className="truncate">{p.name}</span>
                 </DropdownMenuLabel>
                 {p.models.length === 0 && (
-                  <div className="px-2 pb-1 text-xs text-muted-foreground/60">
+                  <div className="px-2 pb-1 text-meta text-muted-foreground/60">
                     {t('model.noModels')}
                   </div>
                 )}

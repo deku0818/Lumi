@@ -40,7 +40,7 @@ export function ApprovalModePicker({
         <button
           title={t('approval.label')}
           aria-label={t(`approval.${value}` as const)}
-          className={`group flex items-center gap-1.5 px-2 py-1 rounded-lg text-[13px] transition outline-none border ${
+          className={`group flex items-center gap-1.5 px-2 py-1 rounded-lg text-ui transition outline-none border ${
             isAuto
               ? 'border-primary/45 text-primary bg-primary/[0.08]'
               : 'border-transparent text-muted-foreground hover:text-ink hover:bg-canvas/60'
@@ -52,7 +52,7 @@ export function ApprovalModePicker({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-64">
-        <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground/70">
+        <DropdownMenuLabel className="text-meta uppercase tracking-wide text-muted-foreground/70">
           {t('approval.label')}
         </DropdownMenuLabel>
         {MODES.map((m) => {
@@ -72,7 +72,7 @@ export function ApprovalModePicker({
                   <span className={`block ${auto ? 'text-primary font-medium' : ''}`}>
                     {t(`approval.${m.id}` as const)}
                   </span>
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-meta text-muted-foreground">
                     {auto && classifierLabel
                       ? `${t('approval.classifierPrefix')} ${classifierLabel}`
                       : t(`approval.${m.id}Desc` as const)}

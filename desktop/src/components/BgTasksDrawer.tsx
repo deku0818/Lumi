@@ -88,7 +88,7 @@ function StatusMark({ t }: { t: BgTask }) {
       />
     )
   return (
-    <span className="text-error text-xs font-bold leading-none" title={title}>
+    <span className="text-error text-ui font-bold leading-none" title={title}>
       ✕
     </span>
   )
@@ -130,24 +130,24 @@ function TaskDetail({ task, tail }: { task: BgTask; tail: BgTaskOutput }) {
   return (
     <div className="mt-2 pt-2 border-t border-line/40">
       {task.exit_code != null && (
-        <div className="text-[11px] text-muted-foreground mb-1.5">
+        <div className="text-meta text-muted-foreground mb-1.5">
           {t('bg.exitCode')}{' '}
           <b className={task.exit_code === 0 ? 'text-success' : 'text-error'}>{task.exit_code}</b>
         </div>
       )}
       {task.error && (
-        <div className="text-error text-[11.5px] mb-1.5 break-words">{task.error}</div>
+        <div className="text-error text-meta mb-1.5 break-words">{task.error}</div>
       )}
       {text && (
         <>
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
+          <div className="text-meta uppercase tracking-wide text-muted-foreground mb-1">
             {mono ? t('bg.command') : t('bg.intent')}
           </div>
           <div
             className={`selectable max-h-40 overflow-auto leading-relaxed text-ink/80 ${
               mono
-                ? 'rounded-md bg-ink/[0.05] px-2 py-1.5 font-mono text-[11px] break-all'
-                : 'text-[11.5px]'
+                ? 'rounded-md bg-ink/[0.05] px-2 py-1.5 font-mono text-meta break-all'
+                : 'text-meta'
             }`}
           >
             {text}
@@ -155,10 +155,10 @@ function TaskDetail({ task, tail }: { task: BgTask; tail: BgTaskOutput }) {
         </>
       )}
       {lines.length > 0 && (
-        <div className="mt-2 max-h-44 overflow-auto rounded-md border border-line/50 bg-canvas/60 px-2 py-1.5 font-mono text-[10.5px] leading-[1.65] whitespace-pre text-ink/70 selectable">
+        <div className="mt-2 max-h-44 overflow-auto rounded-md border border-line/50 bg-canvas/60 px-2 py-1.5 font-mono text-meta leading-[1.65] whitespace-pre text-ink/70 selectable">
           {/* 后端只回末 8KB：不标出来的话，一个 5MB 的构建日志看着就像"这就是全部输出" */}
           {tail.truncated && (
-            <div className="text-muted-foreground/70 font-sans text-[10.5px] mb-1">
+            <div className="text-muted-foreground/70 font-sans text-meta mb-1">
               {t('bg.outputTruncated', { total: fmtSize(tail.size) })}
             </div>
           )}
@@ -168,7 +168,7 @@ function TaskDetail({ task, tail }: { task: BgTask; tail: BgTaskOutput }) {
         </div>
       )}
       {task.agent_count != null && (
-        <div className="mt-1.5 text-[11px] text-muted-foreground">
+        <div className="mt-1.5 text-meta text-muted-foreground">
           <b className="text-ink font-medium">{task.agent_count}</b> {t('bg.subagents')}
         </div>
       )}
@@ -213,7 +213,7 @@ function RunningCard({
           <Icon size={14} className="text-muted-foreground shrink-0" />
           <span
             className={`flex-1 min-w-0 truncate font-semibold ${
-              task.kind === 'bash' ? 'font-mono text-[11.5px]' : 'text-[12.5px]'
+              task.kind === 'bash' ? 'font-mono text-meta' : 'text-ui'
             }`}
           >
             {displayName(task)}
@@ -232,7 +232,7 @@ function RunningCard({
         </div>
         {/* 缩进对齐名字：图标 14 + gap 8。分隔点跟着后一格走（同 span 内不换行），
             否则窄栏换行时会在行尾留一个孤零零的「·」 */}
-        <div className="mt-1 pl-[22px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+        <div className="mt-1 pl-[22px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-muted-foreground">
           <span>{KIND_LABEL[task.kind]}</span>
           <b className="font-medium text-ink/85 tabular-nums whitespace-nowrap">
             <span className="opacity-45 font-normal">· </span>
@@ -260,7 +260,7 @@ function RunningCard({
           </div>
         )}
         {lastLine && (
-          <div className="mt-1.5 pl-[22px] font-mono text-[10.5px] text-muted-foreground/80 truncate">
+          <div className="mt-1.5 pl-[22px] font-mono text-meta text-muted-foreground/80 truncate">
             {lastLine}
           </div>
         )}
@@ -297,13 +297,13 @@ function FinishedRow({
         <Icon size={13} className="text-muted-foreground shrink-0" />
         <span
           className={`flex-1 min-w-0 truncate text-ink/80 ${
-            task.kind === 'bash' ? 'font-mono text-[11px]' : 'text-[12px]'
+            task.kind === 'bash' ? 'font-mono text-meta' : 'text-ui'
           }`}
         >
           {displayName(task)}
         </span>
         <StatusMark t={task} />
-        <span className="text-[11px] text-muted-foreground tabular-nums">{duration(task)}</span>
+        <span className="text-meta text-muted-foreground tabular-nums">{duration(task)}</span>
         {/* 恒占位、hover 才显形：否则 ✕ 一出现会把用时整行往左挤 */}
         <button
           onClick={(e) => {
@@ -377,7 +377,7 @@ export const BgTasksSection = memo(function BgTasksSection({
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setFinOpen((v) => !v)}
-                className="flex-1 flex items-center gap-1.5 px-1.5 py-1 text-[11.5px] text-muted-foreground hover:text-ink"
+                className="flex-1 flex items-center gap-1.5 px-1.5 py-1 text-meta text-muted-foreground hover:text-ink"
               >
                 <ChevronDown
                   size={13}

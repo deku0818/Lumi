@@ -85,7 +85,7 @@ type FramePreviewProps = {
 function FramePreview({ url, title, remote, pdf = false }: FramePreviewProps): JSX.Element | null {
   const { t } = useI18n()
   const { src, loading, err } = useFrameSrc(url, remote)
-  if (err) return <div className="p-6 text-sm text-error/80">{t('files.loadFailed')}</div>
+  if (err) return <div className="p-6 text-ui text-error/80">{t('files.loadFailed')}</div>
   if (loading) return null
   return (
     <iframe
@@ -237,13 +237,13 @@ function FileProblem({ file, missing, onRecheck }: { file: Artifact; missing: bo
       <span className="grid place-items-center w-14 h-14 rounded-2xl bg-ink/[0.06] text-muted-foreground mb-2">
         <FileX2 size={27} />
       </span>
-      <div className="text-[14.5px] font-semibold text-ink">{t(missing ? 'files.missingTitle' : 'files.loadFailed')}</div>
-      <div className="mt-2 max-w-full truncate font-mono text-[11.5px] text-muted-foreground bg-panel border border-line rounded-lg px-2.5 py-1.5">
+      <div className="text-body font-semibold text-ink">{t(missing ? 'files.missingTitle' : 'files.loadFailed')}</div>
+      <div className="mt-2 max-w-full truncate font-mono text-meta text-muted-foreground bg-panel border border-line rounded-lg px-2.5 py-1.5">
         {file.path}
       </div>
       <button
         onClick={onRecheck}
-        className="mt-3.5 inline-flex items-center gap-2 rounded-lg border border-line px-4 py-1.5 text-[13px] font-medium hover:border-separator hover:bg-ink/5 transition-colors"
+        className="mt-3.5 inline-flex items-center gap-2 rounded-lg border border-line px-4 py-1.5 text-ui font-medium hover:border-separator hover:bg-ink/5 transition-colors"
       >
         <RefreshCw size={15} className="text-muted-foreground" />
         {t('files.recheck')}
@@ -359,12 +359,12 @@ function OfficePreview({ file, gw, remote }: { file: Artifact; gw?: Gateway; rem
                   setInstallNote('')
                   install('officecli')
                 }}
-                className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-[13px] font-semibold"
+                className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-ui font-semibold"
               >
                 {t('files.installPreview')}
               </button>
               {installNote && (
-                <div className="mt-2 text-[12px] text-muted-foreground">{installNote}</div>
+                <div className="mt-2 text-ui text-muted-foreground">{installNote}</div>
               )}
             </>
           )
@@ -398,13 +398,13 @@ function NoPreview({
   const { t } = useI18n()
   const openExternal = () => void window.lumi.openPath?.(file.path)
   return (
-    <div className="h-full grid place-content-center justify-items-center text-center text-muted-foreground text-sm gap-1 px-6">
+    <div className="h-full grid place-content-center justify-items-center text-center text-muted-foreground text-ui gap-1 px-6">
       <span className="grid place-items-center w-14 h-14 rounded-xl bg-ink/[0.06] mb-2">
         <Icon size={26} />
       </span>
       <div>{message}</div>
       {detail && (
-        <div className="mt-2 max-w-md max-h-32 overflow-auto text-left font-mono text-[11px] leading-relaxed text-muted-foreground bg-panel border border-line rounded-lg px-3 py-2 whitespace-pre-wrap break-all selectable">
+        <div className="mt-2 max-w-md max-h-32 overflow-auto text-left font-mono text-meta leading-relaxed text-muted-foreground bg-panel border border-line rounded-lg px-3 py-2 whitespace-pre-wrap break-all selectable">
           {detail}
         </div>
       )}
@@ -413,14 +413,14 @@ function NoPreview({
         (action ? (
           <button
             onClick={openExternal}
-            className="mt-1.5 text-[12.5px] text-muted-foreground underline-offset-2 hover:underline"
+            className="mt-1.5 text-ui text-muted-foreground underline-offset-2 hover:underline"
           >
             {t('files.openExternal')}
           </button>
         ) : (
           <button
             onClick={openExternal}
-            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-[13px] font-semibold"
+            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-ui font-semibold"
           >
             <ExternalLink size={15} />
             {t('files.openExternal')}
@@ -464,7 +464,7 @@ function TextPreview({ file, kind, url, remote, sourceTools, controls, errorView
     />
   }
   if (loaded === 'failed') return errorView
-  if (text === undefined) return <div className="p-6 text-sm text-muted-foreground">…</div>
+  if (text === undefined) return <div className="p-6 text-ui text-muted-foreground">…</div>
   if (kind === 'markdown') return <NotePreview text={text} />
-  return <pre className="h-full min-h-0 m-0 p-5 text-xs leading-relaxed font-mono whitespace-pre overflow-auto selectable">{text}</pre>
+  return <pre className="h-full min-h-0 m-0 p-5 text-ui leading-relaxed font-mono whitespace-pre overflow-auto selectable">{text}</pre>
 }

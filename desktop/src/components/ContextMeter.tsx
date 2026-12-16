@@ -45,7 +45,7 @@ export function ContextMeter({
   const pctText = `${Math.round(pct * 100)}%`
 
   const row = (label: string, value: number, color: string) => (
-    <div className="flex items-center justify-between py-[3px] text-[11.5px]">
+    <div className="flex items-center justify-between py-[3px] text-meta">
       <span className="flex items-center gap-1.5 text-muted-foreground">
         <span className="size-2 rounded-[2px]" style={{ background: color }} />
         {label}
@@ -95,9 +95,9 @@ export function ContextMeter({
         className="w-61 rounded-2xl bg-panel p-3.5"
       >
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-[12.5px] font-semibold text-ink">{t('ctx.title')}</span>
+          <span className="text-ui font-semibold text-ink">{t('ctx.title')}</span>
           <span
-            className="rounded-md px-1.5 py-px text-xs font-bold tabular-nums"
+            className="rounded-md px-1.5 py-px text-meta font-bold tabular-nums"
             style={{ color: meter, background: `color-mix(in srgb, ${meter} 14%, transparent)` }}
           >
             {pctText}
@@ -113,14 +113,14 @@ export function ContextMeter({
             }}
           />
         </div>
-        <div className="mb-3 text-[11.5px] text-muted-foreground tabular-nums">
+        <div className="mb-3 text-meta text-muted-foreground tabular-nums">
           <b className="font-semibold text-ink">{fmtTokens(usage.used)}</b> / {fmtTokens(window)} tokens
         </div>
         {row(t('ctx.input'), usage.used, 'var(--color-info)')}
         {row(t('ctx.output'), usage.output, 'var(--color-success)')}
         {usage.cacheRead > 0 && row(t('ctx.cache'), usage.cacheRead, 'var(--color-accent-dim)')}
         <div className="my-2 h-px bg-line" />
-        <div className="flex items-center justify-between gap-3 text-[11px] leading-[17px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-3 text-meta leading-[17px] text-muted-foreground">
           <span className="shrink-0 whitespace-nowrap">{t('ctx.model')}</span>
           <b className="min-w-0 truncate font-medium text-ink" title={model}>
             {model}
@@ -128,7 +128,7 @@ export function ContextMeter({
         </div>
         {level === 'crit' && (
           <div
-            className="mt-2.5 rounded-lg px-2.5 py-[7px] text-[11px] leading-snug text-error"
+            className="mt-2.5 rounded-lg px-2.5 py-[7px] text-meta leading-snug text-error"
             style={{
               background: 'color-mix(in srgb, var(--color-error) 12%, transparent)',
               border: '1px solid color-mix(in srgb, var(--color-error) 35%, transparent)',

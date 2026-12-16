@@ -1913,7 +1913,7 @@ export default function App() {
     const proj = feishuInfo?.config.workspace ? basename(feishuInfo.config.workspace) : ''
     return (
       <div className="mx-auto w-full max-w-3xl px-6 pt-3">
-        <div className="flex items-center gap-2.5 rounded-xl border border-info/25 bg-info/10 px-3.5 py-2 text-xs">
+        <div className="flex items-center gap-2.5 rounded-xl border border-info/25 bg-info/10 px-3.5 py-2 text-ui">
           <Send size={14} className="shrink-0 text-info" />
           <div className="min-w-0 flex-1 truncate">
             <span className="font-medium text-ink">
@@ -1943,7 +1943,7 @@ export default function App() {
   // 右侧挂上下文环——旁观会话看不到实时流，但每轮结束重拉的快照带 usage/窗口，
   // 分母取会话真实模型（cur.ctxWindow）而非本地选择器的模型。无数据时环自隐藏、文字仍居中。
   const readonlyBar = (
-    <div className="flex items-center gap-2 rounded-3xl border border-dashed border-line bg-surface/50 py-2 pl-4 pr-2.5 text-xs text-muted-foreground">
+    <div className="flex items-center gap-2 rounded-3xl border border-dashed border-line bg-surface/50 py-2 pl-4 pr-2.5 text-ui text-muted-foreground">
       <span className="flex-1 text-center">{t('chan.readonly')}</span>
       <ContextMeter usage={cur?.ctx} window={cur?.ctxWindow ?? 0} model={cur?.ctxModel ?? ''} />
     </div>
@@ -2060,13 +2060,13 @@ export default function App() {
         <div className="flex-1 flex flex-col min-w-0">
           {view === 'cronjob' && !cronRunThread ? (
             // 任务还没有可查看的执行会话：显示空态，避免把消息误发进无关会话
-            <div className="flex-1 grid place-items-center text-sm text-muted-foreground select-none">
+            <div className="flex-1 grid place-items-center text-body text-muted-foreground select-none">
               {t('cron.noRuns')}
             </div>
           ) : view === 'cronjob' && !hasMessages ? (
             // 乐观切换后历史尚未加载：占位而非欢迎页——欢迎页带可编辑输入框，
             // 手快会把消息误发进定时任务执行线程
-            <div className="flex-1 grid place-items-center text-sm text-muted-foreground select-none">
+            <div className="flex-1 grid place-items-center text-body text-muted-foreground select-none">
               {t('chat.loading')}
             </div>
           ) : hasMessages ? (
@@ -2079,7 +2079,7 @@ export default function App() {
                 <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-auto" style={{ overflowAnchor: 'none' }}>
                   <ChatContent>
                     {historyStatus && (
-                      <div className="h-6 flex justify-center items-center gap-2.5 text-xs text-muted-foreground" role="status">
+                      <div className="h-6 flex justify-center items-center gap-2.5 text-meta text-muted-foreground" role="status">
                         {historyStatus}
                       </div>
                     )}
@@ -2211,8 +2211,8 @@ export default function App() {
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center px-6 -mt-8">
               <div className="mb-8 flex items-center gap-2.5 select-none">
-                <span className="text-primary text-3xl">✦</span>
-                <span className="serif text-3xl">Lumi</span>
+                <span className="text-primary text-display">✦</span>
+                <span className="serif text-display">Lumi</span>
               </div>
               <div className="w-full max-w-2xl">
                 {activeChannel ? readonlyBar : composer(t('composer.empty'))}
@@ -2327,11 +2327,11 @@ export default function App() {
                   }`}
                 >
                   <MachineIcon id={activeBackend} size={14} />
-                  <span className="truncate text-[14px] font-normal text-ink">
+                  <span className="truncate text-body font-normal text-ink">
                     {activeSession.title || activeSession.first_message}
                   </span>
                   {activeSession.workspace_dir && (
-                    <span className="shrink-0 rounded-[5px] bg-surface px-1.5 text-[11.5px] text-muted-foreground">
+                    <span className="shrink-0 rounded-[5px] bg-surface px-1.5 text-meta text-muted-foreground">
                       {basename(activeSession.workspace_dir)}
                     </span>
                   )}
