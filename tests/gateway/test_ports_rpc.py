@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import os
 from pathlib import Path
 
+import lumi.gateway.ports_rpc as ports_rpc
 from lumi.gateway.ports_rpc import (
     parse_lsof_listening,
     parse_proc_net_tcp,
     scan_linux_listening_ports,
+    watch_listening_ports,
 )
 
 
@@ -53,4 +57,49 @@ def test_parse_lsof_listening_merges_ps_command():
             "pid": 449920,
             "process": "python3 -u -m http.server 5180 (449920)",
         }
+    ]
+
+
+async def test_watch_listening_ports_emits_on_first_active_tick_and_changes(
+    monkeypatch,
+):
+    snapshots = [
+        [{"port": 5180, "pid": 101, "process": "python3 (101)"}],
+        [{"port": 5180, "pid": 101, "process": "python3 (101)"}],
+        [{"port": 5180, "pid": 202, "process": "python3 (202)"}],
+    ]
+    idx = 0
+    emitted: list[list[dict]] = []
+    done = asyncio.Event()
+
+    def fake_scan() -> list[dict]:
+        nonlocal idx
+        cur = snapshots[min(idx, len(snapshots) - 1)]
+        idx += 1
+        if idx >= len(snapshots):
+            done.set()
+        return cur
+
+    class FakeHub:
+        def has_connections(self) -> bool:
+            return True
+
+        def on_ports_listening(self, ports: list[dict]) -> None:
+            emitted.append(ports)
+
+    monkeypatch.setattr(ports_rpc, "_POLL_INTERVAL", 0.01)
+    monkeypatch.setattr(ports_rpc, "list_listening_ports_sync", fake_scan)
+
+    task = asyncio.create_task(watch_listening_ports(FakeHub()))
+    try:
+        await asyncio.wait_for(done.wait(), timeout=1.0)
+        await asyncio.sleep(0.02)
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    assert emitted == [
+        [{"port": 5180, "pid": 101, "process": "python3 (101)"}],
+        [{"port": 5180, "pid": 202, "process": "python3 (202)"}],
     ]

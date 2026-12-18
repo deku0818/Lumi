@@ -1,5 +1,6 @@
 import { Cable, Copy, ExternalLink, Plus, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import type { Gateway } from '../gateway'
 import { useI18n } from '../i18n'
 import type { ConnState, ListeningPort, MachinePortsState, PortForwardEntry } from '../types'
 import { toast } from './Toast'
@@ -8,6 +9,7 @@ type Props = {
   machine: string
   machineName: string
   remote: boolean
+  gateway?: Gateway
   connState: ConnState
   portsState?: MachinePortsState
   visible: boolean
@@ -42,6 +44,7 @@ export const PortsPanel = memo(function PortsPanel({
   machine,
   machineName,
   remote,
+  gateway,
   connState,
   portsState,
   visible,
@@ -52,6 +55,14 @@ export const PortsPanel = memo(function PortsPanel({
   const [narrow, setNarrow] = useState(false)
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState('')
+
+  useEffect(() => {
+    if (!visible || !remote || connState !== 'open' || !gateway) return
+    void gateway
+      .listListeningPorts()
+      .then((r) => window.lumi.ports?.syncListening(machine, r.ports))
+      .catch(() => {})
+  }, [visible, remote, connState, gateway, machine])
 
   useEffect(() => {
     const el = rootRef.current

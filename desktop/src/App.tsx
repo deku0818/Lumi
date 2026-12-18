@@ -126,7 +126,18 @@ const replaceBackendTasks = (prev: BgTask[], backend: string, tasks: BgTask[]): 
 // 远程机器通常没有活跃会话连接、只有一条控制连接，故控制连接也要把这些转给
 // handleEvent——否则远程的定时任务/后台任务在界面上永远是静止的。本机会经两条
 // 连接各收一次，这些处理器都按机器整段覆盖或自带去重，重复到达幂等。
-const PROCESS_EVENTS = new Set(['cron.result', 'cron.running', 'cron.jobs', 'bg_tasks.update', 'mcp.status'])
+const syncMachinePorts = (backend: string, ports: { port: number; pid: number; process: string }[]) => {
+  if (backend !== 'local') void window.lumi.ports?.syncListening(backend, ports)
+}
+
+const PROCESS_EVENTS = new Set([
+  'cron.result',
+  'cron.running',
+  'cron.jobs',
+  'bg_tasks.update',
+  'mcp.status',
+  'ports.listening',
+])
 
 
 export default function App() {
@@ -494,6 +505,10 @@ export default function App() {
       setBgTasks((prev) => replaceBackendTasks(prev, backend, payload.tasks ?? []))
       return
     }
+    if (type === 'ports.listening') {
+      syncMachinePorts(backend, payload.ports)
+      return
+    }
     if (type === 'cron.result') {
       const key = `${payload.job_id}:${payload.started_at}`
       if (seenCronRef.current.has(key)) return
@@ -580,6 +595,7 @@ export default function App() {
         getHistoryRevision: key => storeRef.current[key]?.historyRevision ?? 0,
         connsRef, activeRef, setStore, setConn, setWorkspaceDir, applySessionModel, handleEvent,
         onTasks: (backend, tasks) => setBgTasks(prev => replaceBackendTasks(prev, backend, tasks)),
+        onPorts: syncMachinePorts,
       }),
     [activeRef, applySessionModel, handleEvent, storeRef],
   )
@@ -904,13 +920,9 @@ export default function App() {
             if (backend !== 'local') {
               void gw
                 .listListeningPorts()
-                .then((r) => window.lumi.ports?.syncListening(backend, r.ports))
+                .then((r) => syncMachinePorts(backend, r.ports))
                 .catch(() => {})
             }
-          }
-          if (ev.type === 'ports.listening' && backend !== 'local') {
-            void window.lumi.ports?.syncListening(backend, ev.payload.ports)
-            return
           }
           if (PROCESS_EVENTS.has(ev.type)) {
             handleEvent(ev, backend)
@@ -1121,6 +1133,18 @@ export default function App() {
 
   const railBackend = view === 'cronjob' && activeCronJob ? cronBackendOf(activeCronJob) : activeBackend
   const railRemote = railBackend !== 'local'
+  const railControlGw = controlConns.current[railBackend]
+  const railSessionGw = railBackend === activeBackend ? connsRef.current[active] : undefined
+  const railGateway =
+    railControlGw?.state === 'open'
+      ? railControlGw
+      : railSessionGw?.state === 'open'
+        ? railSessionGw
+        : railControlGw ?? railSessionGw
+  const railConnState: ConnState =
+    machineConn[railBackend] === 'open' || (railBackend === activeBackend && conn === 'open')
+      ? 'open'
+      : machineConn[railBackend] ?? (railBackend === activeBackend ? conn : 'connecting')
 
   useEffect(() => {
     if (railBackend === 'local') return
@@ -2426,8 +2450,8 @@ export default function App() {
                 <TerminalPanel
                   machine={railBackend}
                   workspace={railSessionVisible ? sessionWorkspace : ''}
-                  gateway={controlConns.current[railBackend] ?? (railBackend === activeBackend ? connsRef.current[active] : undefined)}
-                  connState={machineConn[railBackend] ?? (railBackend === activeBackend ? conn : 'connecting')}
+                  gateway={railGateway}
+                  connState={railConnState}
                   visible={railOpen && dock.visible('term')}
                 />
               ),
@@ -2436,7 +2460,8 @@ export default function App() {
                   machine={railBackend}
                   machineName={machines.find((m) => m.id === railBackend)?.name ?? railBackend}
                   remote={railRemote}
-                  connState={machineConn[railBackend] ?? (railBackend === activeBackend ? conn : 'connecting')}
+                  gateway={railGateway}
+                  connState={railConnState}
                   portsState={portsByMachine[railBackend]}
                   visible={railOpen && dock.visible('ports')}
                 />

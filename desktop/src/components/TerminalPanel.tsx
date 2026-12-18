@@ -1,7 +1,7 @@
 import type { FitAddon as FitAddonType } from '@xterm/addon-fit'
 import type { Terminal as XTermType } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { Copy, Plus, Terminal as TerminalIcon, Trash2, X } from 'lucide-react'
+import { Plus, Terminal as TerminalIcon, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { Gateway } from '../gateway'
 import { useLatest } from '../hooks/useLatest'
@@ -44,7 +44,25 @@ type LiveTerm = {
   el: HTMLDivElement
   seq: number
   alive: boolean
+  decoder: TextDecoder
+  urlTail: string
   disposeData: () => void
+}
+
+const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+const LOCAL_URL_PORT_RE =
+  /\bhttps?:\/\/(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]):(\d{2,5})\b/gi
+
+export function extractLocalUrlPorts(rawText: string): number[] {
+  const clean = rawText.replace(ANSI_ESCAPE_RE, '')
+  const found: number[] = []
+  for (const match of clean.matchAll(LOCAL_URL_PORT_RE)) {
+    const port = Number(match[1])
+    if (Number.isInteger(port) && port >= 1 && port <= 65535 && port !== 22 && !found.includes(port)) {
+      found.push(port)
+    }
+  }
+  return found
 }
 
 function encodeBase64(text: string): string {
@@ -110,7 +128,9 @@ export const TerminalPanel = memo(function TerminalPanel({
   const { t } = useI18n()
   const stageRef = useRef<HTMLDivElement>(null)
   const liveRef = useRef<Map<string, LiveTerm>>(new Map())
+  const portSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const gwRef = useLatest(gateway)
+  const machineRef = useLatest(machine)
   const tRef = useLatest(t)
 
   const [tabs, setTabs] = useState<TabMeta[]>([])
@@ -131,14 +151,44 @@ export const TerminalPanel = memo(function TerminalPanel({
   ).toLowerCase()
   const isMac = platformStr.includes('darwin') || platformStr.includes('mac')
 
-  const applyChunk = useCallback((inst: LiveTerm, seq: number, b64: string) => {
-    const bytes = decodeBase64(b64)
-    if (!bytes.length || seq <= inst.seq) return
-    const startSeq = seq - bytes.length
-    const slice = startSeq < inst.seq ? bytes.subarray(inst.seq - startSeq) : bytes
-    inst.seq = seq
-    inst.term.write(slice)
-  }, [])
+  const syncRemotePorts = useCallback((targetMachine: string) => {
+    const gw = gwRef.current
+    if (!gw || gw.state !== 'open' || targetMachine === 'local') return
+    void gw
+      .listListeningPorts()
+      .then((r) => window.lumi.ports?.syncListening(targetMachine, r.ports))
+      .catch(() => {})
+  }, [gwRef])
+
+  const applyChunk = useCallback(
+    (inst: LiveTerm, seq: number, b64: string, live = false) => {
+      const bytes = decodeBase64(b64)
+      if (!bytes.length || seq <= inst.seq) return
+      const startSeq = seq - bytes.length
+      const slice = startSeq < inst.seq ? bytes.subarray(inst.seq - startSeq) : bytes
+      inst.seq = seq
+      inst.term.write(slice)
+
+      const targetMachine = machineRef.current
+      if (live && targetMachine !== 'local') {
+        const clean = inst.decoder.decode(slice, { stream: true }).replace(ANSI_ESCAPE_RE, '')
+        const ports = extractLocalUrlPorts(inst.urlTail + clean)
+        inst.urlTail = clean.slice(-64)
+        if (ports.length > 0) {
+          for (const port of ports) {
+            void window.lumi.ports?.hintPort(targetMachine, port)
+          }
+          syncRemotePorts(targetMachine)
+          if (portSyncTimerRef.current) clearTimeout(portSyncTimerRef.current)
+          portSyncTimerRef.current = setTimeout(() => {
+            portSyncTimerRef.current = null
+            syncRemotePorts(targetMachine)
+          }, 450)
+        }
+      }
+    },
+    [machineRef, syncRemotePorts],
+  )
 
   const destroyXterm = useCallback((termId: string) => {
     const inst = liveRef.current.get(termId)
@@ -244,6 +294,8 @@ export const TerminalPanel = memo(function TerminalPanel({
         el,
         seq: 0,
         alive: true,
+        decoder: new TextDecoder(),
+        urlTail: '',
         disposeData: () => dataSub.dispose(),
       }
       liveRef.current.set(termId, inst)
@@ -260,6 +312,10 @@ export const TerminalPanel = memo(function TerminalPanel({
   )
 
   const clearAllLive = useCallback(() => {
+    if (portSyncTimerRef.current) {
+      clearTimeout(portSyncTimerRef.current)
+      portSyncTimerRef.current = null
+    }
     for (const id of [...liveRef.current.keys()]) destroyXterm(id)
   }, [destroyXterm])
 
@@ -324,7 +380,7 @@ export const TerminalPanel = memo(function TerminalPanel({
     return gateway.onEvent((ev) => {
       if (ev.type === 'term.output') {
         const inst = liveRef.current.get(ev.payload.term_id)
-        if (inst) applyChunk(inst, ev.payload.seq, ev.payload.data)
+        if (inst) applyChunk(inst, ev.payload.seq, ev.payload.data, true)
       } else if (ev.type === 'term.exit') {
         const { term_id, exit_code } = ev.payload
         if (exit_code === 0) {
@@ -471,25 +527,6 @@ export const TerminalPanel = memo(function TerminalPanel({
             onClick={() => void openNewTab()}
           >
             <Plus size={13} />
-          </button>
-          <div className="flex-1" />
-          <button
-            type="button"
-            className="term-icon-btn"
-            title={t('term.copy')}
-            aria-label={t('term.copy')}
-            onClick={copySelection}
-          >
-            <Copy size={12.5} />
-          </button>
-          <button
-            type="button"
-            className="term-icon-btn"
-            title={t('term.clear')}
-            aria-label={t('term.clear')}
-            onClick={clearScreen}
-          >
-            <Trash2 size={12.5} />
           </button>
         </header>
       )}

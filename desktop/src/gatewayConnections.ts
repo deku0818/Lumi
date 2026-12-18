@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { Gateway } from './gateway.ts'
 import { keyBackend, sessionKey, sessionKeys, type SessionKey, type SessionTable } from './lib/utils.ts'
 import { emptySession, hasStreaming, hydrateHistory, resumeAfterReconnect, type SessionState, type SessionStore } from './sessionReducer.ts'
-import type { BgTask, ConnState, GatewayConnection, GatewayOptions, SessionModelWire, WireEvent } from './types.ts'
+import type { BgTask, ConnState, GatewayConnection, GatewayOptions, ListeningPort, SessionModelWire, WireEvent } from './types.ts'
 
 type Ref<T> = { current: T }
 
@@ -50,6 +50,7 @@ export type ChatConnectionContext = {
   applySessionModel: (key: SessionKey, model: SessionModelWire) => void
   handleEvent: (event: WireEvent, backend: string) => void
   onTasks: (backend: string, tasks: BgTask[]) => void
+  onPorts?: (backend: string, ports: ListeningPort[]) => void
   createGateway?: (connection: GatewayConnection, options: GatewayOptions) => Gateway
 }
 
@@ -57,7 +58,7 @@ type ChatSession = Readonly<{ key: SessionKey; threadId: string; workspace: stri
 type RunState = Pick<SessionState, 'running' | 'runStart'>
 
 export async function openChatConnection(targetThread: string | null, targetWorkspace: string, backendId: string, context: ChatConnectionContext): Promise<SessionKey> {
-  const { connsRef, activeRef, getHistoryRevision, setStore, setConn, setWorkspaceDir, applySessionModel, handleEvent, onTasks } = context
+  const { connsRef, activeRef, getHistoryRevision, setStore, setConn, setWorkspaceDir, applySessionModel, handleEvent, onTasks, onPorts } = context
   const connection = await window.lumi.getConnection(backendId)
   const options = { workspace: targetWorkspace, thread: targetThread || '' }
   const gw = context.createGateway ? context.createGateway(connection, options) : new Gateway(connection, options)
@@ -118,6 +119,9 @@ export async function openChatConnection(targetThread: string | null, targetWork
 
       const { workspace, workspace_bound, running, run_started_at } = ev.payload
       const runState = { running: !!running, runStart: run_started_at ?? undefined }
+      if (onPorts && backendId !== 'local') {
+        void gw.listListeningPorts?.().then((result) => onPorts(backendId, result.ports)).catch(() => { })
+      }
       if (session) {
         const { key, threadId, workspace: sessionWorkspace } = session
         // 未绑定时握手返回的是进程 cwd，只有活动会话的已绑定项目才更新当前项目。

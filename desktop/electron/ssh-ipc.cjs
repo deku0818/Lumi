@@ -258,6 +258,10 @@ function setupSsh({ app, ipcMain, BrowserWindow, dialog, projectRoot, openExtern
     validateBackendId(machine)
     return portForwards.setAutoForward(machine, enabled)
   })
+  ipcMain.handle('lumi:ports:hint', (_event, machine, remotePort) => {
+    validateBackendId(machine)
+    return portForwards.hintPort(machine, remotePort)
+  })
   ipcMain.handle('lumi:ports:open-browser', (_event, localPort) => {
     const p = Number(localPort)
     if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error('无效的本地端口。')

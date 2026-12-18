@@ -654,8 +654,9 @@
 .term-stage .xterm {
   height: 100%;
 }
-.term-stage .xterm-viewport {
-  scrollbar-width: thin;
+.term-stage .xterm .xterm-viewport {
+  background-color: transparent;
+  overflow: hidden;
 }
 
 /* ── 端口转发模块 (PortsPanel · 定稿单行表格 + 内联添加) ── */

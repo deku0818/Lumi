@@ -228,7 +228,7 @@ async def watch_listening_ports(hub) -> None:
             continue
         ports = await asyncio.to_thread(list_listening_ports_sync)
         sig = tuple((p["port"], p["pid"]) for p in ports)
-        if last_sig is not None and sig != last_sig:
+        if last_sig is None or sig != last_sig:
             hub.on_ports_listening(ports)
         last_sig = sig
 

@@ -814,6 +814,7 @@ declare global {
         add: (machine: string, rule: { remotePort: number; localPort?: number }) => Promise<MachinePortsState>
         remove: (machine: string, remotePort: number) => Promise<MachinePortsState>
         setAutoForward: (machine: string, enabled: boolean) => Promise<MachinePortsState>
+        hintPort: (machine: string, remotePort: number) => Promise<MachinePortsState>
         openBrowser: (localPort: number) => Promise<void>
         onState: (cb: (state: MachinePortsState) => void) => () => void
       }

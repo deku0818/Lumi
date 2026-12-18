@@ -3,6 +3,13 @@ const net = require('node:net')
 
 const CHUNK_BYTES = 32 * 1024
 const EPHEMERAL_PORT_MIN = 32768
+const HINT_TTL_MS = 15_000
+const INTERNAL_IDE_PROCESS_RE =
+  /(?:^|[\s/])(?:\.vscode-server(?:-insiders)?|\.cursor-server|\.windsurf-server|\.gemini\/antigravity)\//i
+
+function isInternalIdeProcess(processText) {
+  return INTERNAL_IDE_PROCESS_RE.test(String(processText || ''))
+}
 
 function validPort(value) {
   const n = Number(value)
@@ -81,7 +88,8 @@ class PortForwardManager {
       rules,
       listening: new Map(),
       baseline: null,
-      dismissed: new Set(),
+      dismissed: new Map(),
+      hinted: new Map(),
     }
     this.machines.set(machine, current)
     return current
@@ -112,8 +120,9 @@ class PortForwardManager {
           source: rule.source,
         }
       })
+      .filter(entry => entry.source === 'manual' || entry.active)
     const candidates = [...state.listening.values()]
-      .filter(item => item.port !== 22 && !state.rules.has(item.port))
+      .filter(item => item.port !== 22 && !state.rules.has(item.port) && !isInternalIdeProcess(item.process))
       .sort((a, b) => a.port - b.port)
     return { machine, autoForward: state.autoForward, forwards, candidates, addedAuto }
   }
@@ -240,23 +249,22 @@ class PortForwardManager {
 
   async onMachineReady(machine) {
     const state = this.entry(machine)
-    state.baseline = null
-    state.dismissed.clear()
-    await Promise.all([...state.rules.values()].map(rule => this.ensureBound(state, rule)))
+    await Promise.all(
+      [...state.rules.values()]
+        .filter(rule => rule.source === 'manual')
+        .map(rule => this.ensureBound(state, rule)),
+    )
     this.notify(machine)
   }
 
   async onMachineOffline(machine) {
     const state = this.machines.get(machine)
     if (!state) return
-    state.baseline = null
     state.listening.clear()
-    state.dismissed.clear()
     const removals = []
-    for (const [port, rule] of state.rules) {
+    for (const rule of state.rules.values()) {
       removals.push(this.closeRuleServer(rule))
-      if (rule.source === 'auto') state.rules.delete(port)
-      else rule.localPort = rule.desiredLocalPort
+      rule.localPort = rule.desiredLocalPort
     }
     await Promise.all(removals)
     this.notify(machine)
@@ -267,42 +275,27 @@ class PortForwardManager {
     this.machines.delete(machine)
   }
 
-  async syncListening(machine, ports) {
-    const state = this.entry(machine)
-    const nextListening = new Map()
-    for (const item of ports || []) {
-      const port = validPort(item?.port)
-      if (port) nextListening.set(port, { port, pid: Number(item.pid) || 0, process: String(item.process || '') })
-    }
-    const firstSnapshot = state.baseline === null
-    if (firstSnapshot) state.baseline = new Set(nextListening.keys())
-    state.listening = nextListening
-
-    for (const dismissedPort of [...state.dismissed]) {
-      if (!nextListening.has(dismissedPort)) state.dismissed.delete(dismissedPort)
+  async reconcileAutoRules(state) {
+    const now = Date.now()
+    for (const [hintedPort, expiresAt] of [...state.hinted]) {
+      if (expiresAt <= now && !state.rules.has(hintedPort)) state.hinted.delete(hintedPort)
     }
 
-    const closing = []
-    for (const [remotePort, rule] of state.rules) {
-      if (rule.source === 'auto' && !nextListening.has(remotePort)) {
-        state.rules.delete(remotePort)
-        closing.push(this.closeRuleServer(rule))
-      }
-    }
-    await Promise.all(closing)
-
-    let latestAutoRule = null
-    if (!firstSnapshot && state.autoForward) {
-      for (const [port] of nextListening) {
+    const addedRules = []
+    if (state.baseline !== null && state.autoForward) {
+      for (const [port, info] of state.listening) {
+        const isHinted = (state.hinted.get(port) || 0) > now
         if (
           port !== 22 &&
-          port < EPHEMERAL_PORT_MIN &&
+          (port < EPHEMERAL_PORT_MIN || isHinted) &&
+          !isInternalIdeProcess(info.process) &&
           !state.rules.has(port) &&
           !state.baseline.has(port) &&
           !state.dismissed.has(port)
         ) {
-          latestAutoRule = createRule(port, port, 'auto')
-          state.rules.set(port, latestAutoRule)
+          const rule = createRule(port, port, 'auto')
+          state.rules.set(port, rule)
+          addedRules.push(rule)
         }
       }
     }
@@ -310,16 +303,73 @@ class PortForwardManager {
       [...state.rules.values()].filter(rule => !rule.server).map(rule => this.ensureBound(state, rule)),
     )
 
-    let addedAuto = null
-    if (latestAutoRule?.server) {
-      addedAuto = {
-        remotePort: latestAutoRule.remotePort,
-        localPort: latestAutoRule.localPort,
+    const latestBound = addedRules.findLast(rule => Boolean(rule.server))
+    if (latestBound) {
+      return {
+        remotePort: latestBound.remotePort,
+        localPort: latestBound.localPort,
         active: true,
-        process: state.listening.get(latestAutoRule.remotePort)?.process || '',
+        process: state.listening.get(latestBound.remotePort)?.process || '',
         source: 'auto',
       }
     }
+    return null
+  }
+
+  async syncListening(machine, ports) {
+    const state = this.entry(machine)
+    const nextListening = new Map()
+    for (const item of ports || []) {
+      const port = validPort(item?.port)
+      if (port) nextListening.set(port, { port, pid: Number(item.pid) || 0, process: String(item.process || '') })
+    }
+    const now = Date.now()
+    if (state.baseline === null) {
+      state.baseline = new Map()
+      for (const [port, info] of nextListening) {
+        if ((state.hinted.get(port) || 0) <= now) {
+          state.baseline.set(port, info.pid)
+        }
+      }
+    } else {
+      for (const [port, basePid] of [...state.baseline]) {
+        const current = nextListening.get(port)
+        if (!current || (current.pid > 0 && basePid > 0 && current.pid !== basePid)) {
+          state.baseline.delete(port)
+        }
+      }
+    }
+    state.listening = nextListening
+
+    for (const [dismissedPort, dismissedPid] of [...state.dismissed]) {
+      const current = nextListening.get(dismissedPort)
+      if (!current || (current.pid > 0 && dismissedPid > 0 && current.pid !== dismissedPid)) {
+        state.dismissed.delete(dismissedPort)
+      }
+    }
+
+    const closing = []
+    for (const [remotePort, rule] of state.rules) {
+      if (rule.source === 'auto' && !nextListening.has(remotePort)) {
+        state.rules.delete(remotePort)
+        state.hinted.delete(remotePort)
+        closing.push(this.closeRuleServer(rule))
+      }
+    }
+    await Promise.all(closing)
+
+    const addedAuto = await this.reconcileAutoRules(state)
+    return this.notify(machine, addedAuto)
+  }
+
+  async hintPort(machine, rawRemote) {
+    const remotePort = validPort(rawRemote)
+    if (!remotePort || remotePort === 22) return this.snapshot(machine)
+    const state = this.entry(machine)
+    state.baseline?.delete(remotePort)
+    state.dismissed.delete(remotePort)
+    state.hinted.set(remotePort, Date.now() + HINT_TTL_MS)
+    const addedAuto = await this.reconcileAutoRules(state)
     return this.notify(machine, addedAuto)
   }
 
@@ -358,7 +408,9 @@ class PortForwardManager {
     const rule = state.rules.get(remotePort)
     if (!rule) return this.snapshot(machine)
     state.rules.delete(remotePort)
-    if (state.listening.has(remotePort)) state.dismissed.add(remotePort)
+    state.hinted.delete(remotePort)
+    const listeningInfo = state.listening.get(remotePort)
+    if (listeningInfo) state.dismissed.set(remotePort, listeningInfo.pid)
     await this.closeRuleServer(rule)
     if (rule.source === 'manual') this.persist(state)
     return this.notify(machine)
@@ -368,7 +420,8 @@ class PortForwardManager {
     const state = this.entry(machine)
     state.autoForward = Boolean(enabled)
     this.persist(state)
-    return this.notify(machine)
+    const addedAuto = state.autoForward ? await this.reconcileAutoRules(state) : null
+    return this.notify(machine, addedAuto)
   }
 
   async closeAll() {

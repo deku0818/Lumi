@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld('lumi', {
     add: (machine, rule) => ipcRenderer.invoke('lumi:ports:add', machine, rule),
     remove: (machine, remotePort) => ipcRenderer.invoke('lumi:ports:remove', machine, remotePort),
     setAutoForward: (machine, enabled) => ipcRenderer.invoke('lumi:ports:auto-forward', machine, enabled),
+    hintPort: (machine, remotePort) => ipcRenderer.invoke('lumi:ports:hint', machine, remotePort),
     openBrowser: (localPort) => ipcRenderer.invoke('lumi:ports:open-browser', localPort),
     onState: (cb) => subscribe('lumi:ports:state', cb),
   },
