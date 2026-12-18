@@ -135,6 +135,8 @@ export const TerminalPanel = memo(function TerminalPanel({
 
   const [tabs, setTabs] = useState<TabMeta[]>([])
   const [activeId, setActiveId] = useState('')
+  const [syncedScope, setSyncedScope] = useState('')
+  const [opening, setOpening] = useState(false)
   const activeIdRef = useRef('')
   const openingRef = useRef(false)
 
@@ -408,6 +410,7 @@ export const TerminalPanel = memo(function TerminalPanel({
   const openNewTab = useCallback(async () => {
     if (!gateway || connState !== 'open' || openingRef.current) return
     openingRef.current = true
+    setOpening(true)
     const { cols, rows } = estimateDims()
     try {
       const snap = await gateway.termOpen(workspace, cols, rows)
@@ -423,6 +426,7 @@ export const TerminalPanel = memo(function TerminalPanel({
       toast.error(err instanceof Error ? err.message : String(err))
     } finally {
       openingRef.current = false
+      setOpening(false)
     }
   }, [gateway, connState, workspace, estimateDims, selectTab, mountXterm, applyChunk])
 
@@ -454,6 +458,8 @@ export const TerminalPanel = memo(function TerminalPanel({
         }
       } catch {
         /* reconnect effect retries when open */
+      } finally {
+        if (!cancelled) setSyncedScope(scopeKey)
       }
     })()
     return () => {
@@ -471,63 +477,56 @@ export const TerminalPanel = memo(function TerminalPanel({
     [dropTab, gateway, connState],
   )
 
-  const copySelection = useCallback(() => {
-    const sel = liveRef.current.get(activeIdRef.current)?.term.getSelection()
-    if (sel) {
-      void navigator.clipboard.writeText(sel)
-      toast.info(t('term.copied'))
-    }
-  }, [t])
-
-  const clearScreen = useCallback(() => {
-    const inst = liveRef.current.get(activeIdRef.current)
-    inst?.term.clear()
-    inst?.term.focus()
-  }, [])
-
   const disconnectedEmpty = (connState !== 'open' || !gateway) && tabs.length === 0
+  const loadingEmpty = !disconnectedEmpty && tabs.length === 0 && (opening || (visible && syncedScope !== scopeKey))
 
   return (
     <section className="term-panel" aria-label={t('dock.term')}>
       {!disconnectedEmpty && (
         <header className="term-header titlebar-interactive">
-          <div className="term-tabs" role="tablist">
-            {tabs.map((tab) => {
-              const selected = tab.id === activeId
-              return (
-                <div key={tab.id} className="term-tab" data-selected={selected}>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    className="term-tab-btn"
-                    onClick={() => selectTab(tab.id)}
-                  >
-                    <TerminalIcon size={12} />
-                    <span>{tab.title}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="term-tab-close"
-                    title={t('term.close')}
-                    aria-label={t('term.close')}
-                    onClick={() => void closeTab(tab.id)}
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-          <button
-            type="button"
-            className="term-icon-btn"
-            title={t('term.new')}
-            aria-label={t('term.new')}
-            onClick={() => void openNewTab()}
-          >
-            <Plus size={13} />
-          </button>
+          {loadingEmpty ? (
+            <div className="lumi-skel-block lumi-skel h-5 w-16 rounded-md" aria-busy="true" />
+          ) : (
+            <>
+              <div className="term-tabs" role="tablist">
+                {tabs.map((tab) => {
+                  const selected = tab.id === activeId
+                  return (
+                    <div key={tab.id} className="term-tab" data-selected={selected}>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        className="term-tab-btn"
+                        onClick={() => selectTab(tab.id)}
+                      >
+                        <TerminalIcon size={12} />
+                        <span>{tab.title}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="term-tab-close"
+                        title={t('term.close')}
+                        aria-label={t('term.close')}
+                        onClick={() => void closeTab(tab.id)}
+                      >
+                        <X size={11} />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+              <button
+                type="button"
+                className="term-icon-btn"
+                title={t('term.new')}
+                aria-label={t('term.new')}
+                onClick={() => void openNewTab()}
+              >
+                <Plus size={13} />
+              </button>
+            </>
+          )}
         </header>
       )}
       {disconnectedEmpty && (
@@ -536,7 +535,18 @@ export const TerminalPanel = memo(function TerminalPanel({
           {t('term.connecting')}
         </div>
       )}
-      {!disconnectedEmpty && tabs.length === 0 && (
+      {loadingEmpty && (
+        <div className="term-skeleton lumi-skel-block" aria-busy="true" aria-label={t('term.connecting')}>
+          <div className="term-skeleton-row">
+            <span className="lumi-skel h-2.5 w-24 opacity-60" />
+            <span className="lumi-skel h-2.5 w-36" />
+          </div>
+          <span className="lumi-skel h-2.5 w-[62%] opacity-75" />
+          <span className="lumi-skel h-2.5 w-[44%] opacity-55" />
+          <span className="lumi-skel h-2.5 w-[28%] opacity-45" />
+        </div>
+      )}
+      {!disconnectedEmpty && !loadingEmpty && tabs.length === 0 && (
         <div className="dock-empty">
           <button type="button" className="ports-add-btn" onClick={() => void openNewTab()}>
             <Plus size={13} />

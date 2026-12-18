@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { NotePreview } from './NotePreview'
 import { readPreviewText } from '../lib/previewText'
 import { TextDocument } from './FileSource'
@@ -74,27 +74,153 @@ function useFrameSrc(url: string, remote?: boolean): { src: string; loading: boo
   return { src: blob, loading: !blob && !err, err }
 }
 
+const SKELETON_DELAY_MS = 160
+const CODE_SKELETON_ROWS = [
+  { w: 46, indent: 0 },
+  { w: 68, indent: 1 },
+  { w: 54, indent: 2 },
+  { w: 78, indent: 2 },
+  { w: 62, indent: 1 },
+  { w: 34, indent: 0 },
+  { w: 72, indent: 1 },
+  { w: 58, indent: 2 },
+  { w: 44, indent: 1 },
+  { w: 64, indent: 0 },
+]
+
+const DOC_SKELETON_BARS: CSSProperties[] = [
+  { height: 22, width: '58%' },
+  { height: 11, width: '34%', opacity: 0.7 },
+  { height: 64, width: '100%', marginTop: 6, borderRadius: 7 },
+  { height: 14, width: '28%', marginTop: 10 },
+  { height: 11, width: '96%' },
+  { height: 11, width: '88%' },
+  { height: 11, width: '68%' },
+  { height: 14, width: '32%', marginTop: 10 },
+  { height: 11, width: '92%' },
+  { height: 11, width: '80%' },
+  { height: 11, width: '52%' },
+]
+
+type SkeletonVariant = 'doc' | 'code' | 'image'
+
+function skeletonVariant(kind: PreviewKind): SkeletonVariant {
+  if (kind === 'image') return 'image'
+  if (kind === 'office' || kind === 'pdf' || kind === 'html' || kind === 'markdown') return 'doc'
+  return 'code'
+}
+
+function remainingDelay(startedAt?: number) {
+  return startedAt ? Math.max(0, SKELETON_DELAY_MS - (Date.now() - startedAt)) : SKELETON_DELAY_MS
+}
+
+function PreviewSkeleton({
+  variant,
+  delayMs = SKELETON_DELAY_MS,
+  overlay = false,
+  ready = false,
+}: {
+  variant: SkeletonVariant
+  delayMs?: number
+  overlay?: boolean
+  ready?: boolean
+}): JSX.Element {
+  const cls =
+    'preview-skeleton' +
+    (delayMs > 0 ? ' lumi-skel-block' : '') +
+    (overlay ? ' preview-skeleton-overlay' : '') +
+    (ready ? ' is-ready' : '')
+  const style = delayMs > 0 ? ({ '--skel-delay': `${delayMs}ms` } as CSSProperties) : undefined
+  if (variant === 'image') {
+    return (
+      <div className={cls} style={style} aria-busy={!ready} aria-hidden={ready}>
+        <div className="preview-skeleton-image lumi-skel">
+          <ImageIcon size={28} strokeWidth={1.5} />
+        </div>
+      </div>
+    )
+  }
+  if (variant === 'code') {
+    return (
+      <div className={cls} style={style} aria-busy={!ready} aria-hidden={ready}>
+        <div className="preview-skeleton-code">
+          {CODE_SKELETON_ROWS.map((row, i) => (
+            <div className="preview-skeleton-code-row" key={i}>
+              <span className="lumi-skel preview-skeleton-gutter" />
+              <span
+                className="lumi-skel"
+                style={{ height: 10, width: `${row.w}%`, marginLeft: row.indent * 18 }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className={cls} style={style} aria-busy={!ready} aria-hidden={ready}>
+      <div className="preview-skeleton-paper">
+        {DOC_SKELETON_BARS.map((bar, i) => (
+          <div className="lumi-skel" style={bar} key={i} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // 远程 iframe 均由主页面 fetch 后加载 blob；HTML 隔离脚本，PDF 使用内置查看器。
 type FramePreviewProps = {
   url: string
   title: string
   remote?: boolean
   pdf?: boolean
+  startedAt?: number
 }
 
-function FramePreview({ url, title, remote, pdf = false }: FramePreviewProps): JSX.Element | null {
+function FramePreview({ url, title, remote, pdf = false, startedAt }: FramePreviewProps): JSX.Element {
   const { t } = useI18n()
   const { src, loading, err } = useFrameSrc(url, remote)
+  const [loadedSrc, setLoadedSrc] = useState('')
+  const ready = !loading && !!src && loadedSrc === src
   if (err) return <div className="p-6 text-ui text-error/80">{t('files.loadFailed')}</div>
-  if (loading) return null
   return (
-    <iframe
-      src={src}
-      title={title}
-      className="w-full h-full border-0"
-      // HTML 使用 opaque origin；PDF 交给内置查看器，不能加禁用插件的 sandbox。
-      sandbox={pdf ? undefined : 'allow-scripts'}
-    />
+    <div className="relative h-full w-full">
+      <PreviewSkeleton variant="doc" delayMs={remainingDelay(startedAt)} overlay ready={ready} />
+      {!loading && (
+        <iframe
+          src={src}
+          title={title}
+          onLoad={() => setLoadedSrc(src)}
+          className="w-full h-full border-0"
+          // HTML 使用 opaque origin；PDF 交给内置查看器，不能加禁用插件的 sandbox。
+          sandbox={pdf ? undefined : 'allow-scripts'}
+        />
+      )}
+    </div>
+  )
+}
+
+function ImagePreview({ url, alt, startedAt }: { url: string; alt?: string; startedAt: number }) {
+  const [doneUrl, setDoneUrl] = useState('')
+  const imgRef = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    if (imgRef.current?.complete) setDoneUrl(url)
+  }, [url])
+  const ready = doneUrl === url
+  return (
+    <div className="relative h-full w-full">
+      <PreviewSkeleton variant="image" delayMs={remainingDelay(startedAt)} overlay ready={ready} />
+      <div className="p-6 h-full grid grid-cols-1 grid-rows-1 place-items-center">
+        <img
+          ref={imgRef}
+          src={url}
+          alt={alt}
+          onLoad={() => setDoneUrl(url)}
+          onError={() => setDoneUrl(url)}
+          className="max-h-full max-w-full object-contain rounded-lg border border-line"
+        />
+      </div>
+    </div>
   )
 }
 
@@ -199,6 +325,13 @@ async function statPreviewFile(file: Artifact, remote: boolean | undefined, gw: 
 export function PreviewContent({ file, gw, remote, sourceTools, controls }: PreviewContentProps): JSX.Element {
   const [inspected, setInspected] = useState<FileInspection>()
   const [nonce, setNonce] = useState(0)
+  const startedAtRef = useRef(0)
+  const loadKeyRef = useRef('')
+  const loadKey = `${file.path}\0${nonce}\0${remote ? 1 : 0}`
+  if (loadKeyRef.current !== loadKey) {
+    loadKeyRef.current = loadKey
+    startedAtRef.current = Date.now()
+  }
   useEffect(() => {
     const request = new AbortController()
     if (!file.location) setInspected(undefined)
@@ -214,6 +347,7 @@ export function PreviewContent({ file, gw, remote, sourceTools, controls }: Prev
   const size = checked?.size ?? file.size
   const knownOversize = size !== undefined && size > MAX_PREVIEW_BYTES
   const { t } = useI18n()
+  const startedAt = startedAtRef.current
   const errorView = <FileProblem file={file} missing={inspected === 'missing'} onRecheck={() => setNonce(n => n + 1)} />
   let content
   if (inspected === 'tooLarge' || (checked && knownOversize)) {
@@ -225,7 +359,9 @@ export function PreviewContent({ file, gw, remote, sourceTools, controls }: Prev
     content = errorView
   } else if (checked) {
     content = <PreviewBody key={nonce} file={checked} gw={gw} remote={remote}
-      sourceTools={sourceTools} controls={controls} errorView={errorView} />
+      sourceTools={sourceTools} controls={controls} errorView={errorView} startedAt={startedAt} />
+  } else {
+    content = <PreviewSkeleton variant={skeletonVariant(previewKind(file))} delayMs={remainingDelay(startedAt)} />
   }
   return <div className="h-full overflow-auto">{content}</div>
 }
@@ -252,34 +388,30 @@ function FileProblem({ file, missing, onRecheck }: { file: Artifact; missing: bo
   )
 }
 
-function PreviewBody({ file, gw, remote, sourceTools, controls, errorView }: PreviewContentProps & { errorView: JSX.Element }): JSX.Element {
+function PreviewBody({ file, gw, remote, sourceTools, controls, errorView, startedAt }: PreviewContentProps & { errorView: JSX.Element; startedAt: number }): JSX.Element {
   const { t } = useI18n()
   const kind = previewKind(file)
   // 远程但无该机连接：宁可报加载失败，也不落回 lumi-file 读本地盘——同路径文件
   // 存在于两台机器时会静默显示错误机器的内容（同 projectHomeApi 不回退的理由）
   if (remote && !gw) return errorView
   const url = contentUrl(file.path, remote, gw)
-  if (kind === 'office') return <OfficePreview file={file} gw={gw} remote={remote} />
+  if (kind === 'office') return <OfficePreview file={file} gw={gw} remote={remote} startedAt={startedAt} />
   if (kind === 'image')
-    return (
-      <div className="p-6 h-full grid grid-cols-1 grid-rows-1 place-items-center">
-        <img src={url} alt={file.name} className="max-h-full max-w-full object-contain rounded-lg border border-line" />
-      </div>
-    )
+    return <ImagePreview url={url} alt={file.name} startedAt={startedAt} />
   // 远程 PDF 也由主页面取回，避免子 frame 直接访问受限的文件协议。
   if (kind === 'pdf')
-    return <FramePreview url={url} title={file.name || file.path} remote={remote} pdf />
+    return <FramePreview url={url} title={file.name || file.path} remote={remote} pdf startedAt={startedAt} />
   // html 可能带脚本 → 走 blob 通道（远程）隔离文件访问，见 FramePreview
   if (kind === 'html' && !sourceTools)
-    return <FramePreview url={url} title={file.name || file.path} remote={remote} />
+    return <FramePreview url={url} title={file.name || file.path} remote={remote} startedAt={startedAt} />
   if (kind !== 'none')
-    return <TextPreview key={url} file={file} kind={kind} url={url} remote={remote} sourceTools={sourceTools} controls={controls} errorView={errorView} />
+    return <TextPreview key={url} file={file} kind={kind} url={url} remote={remote} sourceTools={sourceTools} controls={controls} errorView={errorView} startedAt={startedAt} />
   return <NoPreview file={file} remote={remote} message={t('files.noPreview')} />
 }
 
 // Office 文档（docx/xlsx/pptx）：经后端 officecli 转自包含 HTML 后走 iframe。
 // 未装转换组件时就地引导安装（env_install target=officecli，机器级一次性）。
-function OfficePreview({ file, gw, remote }: { file: Artifact; gw?: Gateway; remote?: boolean }) {
+function OfficePreview({ file, gw, remote, startedAt }: { file: Artifact; gw?: Gateway; remote?: boolean; startedAt: number }) {
   const { t } = useI18n()
   const [result, setResult] = useState<
     | { status: 'loading' }
@@ -337,6 +469,7 @@ function OfficePreview({ file, gw, remote }: { file: Artifact; gw?: Gateway; rem
         url={contentUrl(result.htmlPath, remote, gw)}
         title={file.name || file.path}
         remote={remote}
+        startedAt={startedAt}
       />
     )
   if (result.status === 'error')
@@ -372,8 +505,7 @@ function OfficePreview({ file, gw, remote }: { file: Artifact; gw?: Gateway; rem
       />
     )
   }
-  // loading：转换通常亚秒级，静默留白避免闪烁
-  return null
+  return <PreviewSkeleton variant="doc" delayMs={remainingDelay(startedAt)} />
 }
 
 // 无法内嵌预览的统一兜底骨架：图标 + 原因文案 + 用系统应用打开（过大/媒体/Office/
@@ -430,10 +562,11 @@ function NoPreview({
   )
 }
 
-function TextPreview({ file, kind, url, remote, sourceTools, controls, errorView }: PreviewContentProps & {
+function TextPreview({ file, kind, url, remote, sourceTools, controls, errorView, startedAt }: PreviewContentProps & {
   kind: 'text' | 'markdown' | 'html' | 'unknown'
   url: string
   errorView: JSX.Element
+  startedAt: number
 }) {
   const { t } = useI18n()
   const localPath = remote ? undefined : file.path
@@ -451,11 +584,13 @@ function TextPreview({ file, kind, url, remote, sourceTools, controls, errorView
 
   if (loaded === 'binary') return <NoPreview file={file} remote={remote} message={t('files.noPreview')} />
   const text = typeof loaded === 'object' ? loaded.text : undefined
+  const loadingView = <PreviewSkeleton variant={kind === 'markdown' ? 'doc' : 'code'} delayMs={remainingDelay(startedAt)} />
   if (sourceTools) {
     return <TextDocument
       text={text}
       location={file.location}
       errorView={loaded === 'failed' && errorView}
+      loadingView={loadingView}
       controls={controls}
       extension={ext(file)}
       rich={kind === 'markdown' || kind === 'html' ? kind : undefined}
@@ -464,7 +599,7 @@ function TextPreview({ file, kind, url, remote, sourceTools, controls, errorView
     />
   }
   if (loaded === 'failed') return errorView
-  if (text === undefined) return <div className="p-6 text-ui text-muted-foreground">…</div>
+  if (text === undefined) return loadingView
   if (kind === 'markdown') return <NotePreview text={text} />
   return <pre className="h-full min-h-0 m-0 p-5 text-ui leading-relaxed font-mono whitespace-pre overflow-auto selectable">{text}</pre>
 }

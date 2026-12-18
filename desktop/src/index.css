@@ -760,6 +760,36 @@ body.resizing-col iframe { pointer-events: none !important; }
 @keyframes lumi-blink { 50% { opacity: 0.25; } }
 .lumi-blink { animation: lumi-blink 2.4s ease-in-out infinite; }
 
+@keyframes lumi-skel-sweep {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+@keyframes lumi-skel-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.lumi-skel-block {
+  animation: lumi-skel-in var(--motion-base) var(--ease-out) var(--skel-delay, 160ms) backwards;
+}
+.lumi-skel {
+  --skel-bg: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  --skel-hi: color-mix(in srgb, var(--color-ink) 14%, transparent);
+  border-radius: 5px;
+  background: linear-gradient(105deg, var(--skel-bg) 32%, var(--skel-hi) 48%, var(--skel-bg) 64%);
+  background-size: 260% 100%;
+  animation: lumi-skel-sweep 2.1s ease-in-out infinite;
+}
+.lumi-skel-block.lumi-skel {
+  animation:
+    lumi-skel-in var(--motion-base) var(--ease-out) var(--skel-delay, 160ms) backwards,
+    lumi-skel-sweep 2.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lumi-skel-block { animation: none; }
+  .lumi-skel,
+  .lumi-skel-block.lumi-skel { animation: none; background: var(--skel-bg); }
+}
+
 /* 分步卡（审批 / ask）翻页：按前进/后退方向滑入，--step-dx 由组件给正负 */
 @keyframes step-slide { from { opacity: 0; transform: translateX(var(--step-dx, 0)); } }
 .step-slide { animation: step-slide var(--motion-base) var(--ease-out); }

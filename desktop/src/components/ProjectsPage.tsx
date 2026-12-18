@@ -109,7 +109,16 @@ export function ProjectsPage({
           />
         </div>
 
-        {!shown ? null : shown.length === 0 ? (
+        {!shown ? (
+          <div className="lumi-skel-block grid grid-cols-2 gap-3" aria-busy="true">
+            {[54, 42, 66, 48].map((w, i) => (
+              <div key={i} className="rounded-xl border border-line bg-panel p-4 flex flex-col gap-2.5">
+                <div className="lumi-skel h-3.5" style={{ width: `${w}%` }} />
+                <div className="lumi-skel h-2.5 opacity-70" style={{ width: `${w + 24}%` }} />
+              </div>
+            ))}
+          </div>
+        ) : shown.length === 0 ? (
           <div className="py-20 text-center text-ui text-muted-foreground select-none">
             {t('projects.empty')}
           </div>

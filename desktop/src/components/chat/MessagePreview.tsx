@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type RefObject } from 'react'
-import { ChevronLeft, ChevronRight, FolderOpen, ImageOff, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type RefObject } from 'react'
+import { ChevronLeft, ChevronRight, FolderOpen, Image as ImageIcon, ImageOff, X } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import type { Artifact, AttachedFile } from '../../types'
 import { FileSource, FileViewModes } from '../FileSource'
@@ -68,19 +68,40 @@ export function TextMessagePreview({ text, ...dialog }: PreviewControls & { text
 function GalleryImage({ image, large }: { image: MessageImage; large?: boolean }) {
   const { t } = useI18n()
   const [failedSrc, setFailedSrc] = useState<string>()
+  const [loadedSrc, setLoadedSrc] = useState<string>()
+  const imgRef = useRef<HTMLImageElement>(null)
   const { src, name } = image
+  useEffect(() => {
+    const el = imgRef.current
+    if (!large || !src || !el?.complete) return
+    if (el.naturalWidth > 0) setLoadedSrc(src)
+    else setFailedSrc(src)
+  }, [large, src])
   if (!src || failedSrc === src) {
     return <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
       <ImageOff size={large ? 22 : 14} />
       {large && <span>{t('files.loadFailed')}</span>}
     </div>
   }
-  return <img
-    src={src}
-    alt={large ? name : ''}
-    className={large ? 'pointer-events-auto object-contain' : 'size-full object-cover'}
-    onError={() => setFailedSrc(src)}
-  />
+  if (!large) {
+    return <img src={src} alt="" className="size-full object-cover" onError={() => setFailedSrc(src)} />
+  }
+  const ready = loadedSrc === src
+  return <>
+    {!ready && (
+      <div className="col-start-1 row-start-1 lumi-skel-block lumi-skel gallery-image-skeleton" aria-busy="true">
+        <ImageIcon size={28} strokeWidth={1.5} />
+      </div>
+    )}
+    <img
+      ref={imgRef}
+      src={src}
+      alt={name}
+      className={`col-start-1 row-start-1 pointer-events-auto object-contain transition-opacity duration-200 ${ready ? 'opacity-100' : 'opacity-0'}`}
+      onLoad={() => setLoadedSrc(src)}
+      onError={() => setFailedSrc(src)}
+    />
+  </>
 }
 
 function GalleryThumbnails({ images, index, onSelect }: {

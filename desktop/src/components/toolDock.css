@@ -238,6 +238,70 @@ body.resizing-col .session-tools {
 .file-browser-body .preview-viewport {
   min-width: 0;
 }
+.preview-skeleton {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 24px 20px;
+  overflow: hidden;
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+.preview-skeleton-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--color-canvas);
+  pointer-events: none;
+}
+.preview-skeleton.is-ready {
+  animation: none;
+  opacity: 0;
+}
+.preview-skeleton.is-ready .lumi-skel {
+  animation: none;
+}
+.preview-skeleton-paper {
+  width: 100%;
+  max-width: 720px;
+  height: 100%;
+  max-height: 680px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-panel) 88%, var(--color-canvas));
+  border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+  padding: 28px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.preview-skeleton-code {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.preview-skeleton-code-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.preview-skeleton-gutter {
+  width: 18px;
+  height: 9px;
+  flex-shrink: 0;
+  opacity: 0.45;
+}
+.preview-skeleton-image {
+  align-self: center;
+  width: min(100%, 420px);
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--color-muted) 55%, transparent);
+}
 .project-browser .preview-window-header {
   height: 34px;
   padding: 2px 5px;
@@ -405,6 +469,24 @@ body.resizing-col .session-tools {
   overflow: auto;
   padding: 5px 6px;
   font-size: var(--fs-ui);
+}
+.project-tree-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 6px;
+}
+.project-tree-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+}
+.project-tree-skeleton-icon {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  flex-shrink: 0;
 }
 .project-file-tree strong {
   gap: 7px;
@@ -666,6 +748,18 @@ body.resizing-col .session-tools {
   min-width: 0;
   padding: 6px 4px 4px 8px;
   background: var(--color-canvas);
+}
+.term-skeleton {
+  flex: 1;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.term-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .term-instance {
   position: absolute;

@@ -86,6 +86,7 @@ export function FileViewModes({ preview, onChange }: { preview: boolean; onChang
 export function TextDocument({
   location,
   errorView,
+  loadingView,
   text,
   extension,
   rich,
@@ -95,6 +96,7 @@ export function TextDocument({
 }: {
   location?: SourceLocation
   errorView: React.ReactNode
+  loadingView?: React.ReactNode
   controls?: HTMLElement | null
   text?: string
   extension: string
@@ -138,7 +140,7 @@ export function TextDocument({
         ) : errorView ? (
           errorView
         ) : text === undefined ? (
-          <p>…</p>
+          loadingView ?? <p>…</p>
         ) : preview && rich === 'markdown' ? (
           <NotePreview text={text} />
         ) : (

@@ -115,7 +115,18 @@ function Branch(props: BranchProps) {
       alive = false
     }
   }, [gateway, path, revision, onListed])
-  if (result === undefined) return <small>{t('chat.loading')}</small>
+  if (result === undefined) {
+    return (
+      <div className="lumi-skel-block project-tree-skeleton" aria-busy="true" aria-label={t('chat.loading')}>
+        {[38, 68, 76, 54].map((w, i) => (
+          <div className="project-tree-skeleton-row" key={i}>
+            <span className="lumi-skel project-tree-skeleton-icon" />
+            <span className="lumi-skel" style={{ height: 10, width: `${w}%` }} />
+          </div>
+        ))}
+      </div>
+    )
+  }
   if (result === '未知方法: list_project_files')
     return <small role="status">{t('dock.backendUpgrade')}</small>
   if (typeof result === 'string')

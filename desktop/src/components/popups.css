@@ -139,6 +139,17 @@
   max-width: min(100cqw, 1240px);
   max-height: 100cqh;
 }
+.gallery-image-skeleton {
+  --skel-bg: rgb(255 255 255 / .08);
+  --skel-hi: rgb(255 255 255 / .18);
+  width: min(82cqw, 420px);
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / .14);
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / .45);
+}
 .message-gallery .message-gallery-arrow,
 .message-gallery .message-gallery-files,
 .message-gallery [data-slot="dialog-close"] {

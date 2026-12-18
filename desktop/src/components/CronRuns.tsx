@@ -83,7 +83,21 @@ export function RunRecords({ entries, activeThread, readRuns, onPick }: {
   onPick: (threadId: string) => void
 }) {
   const { t } = useI18n()
-  if (entries === null) return null
+  if (entries === null) {
+    return (
+      <div className="lumi-skel-block flex flex-col gap-2.5" aria-busy="true">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn(CARD_L3, 'flex items-center justify-between gap-2.5 px-3 py-2.5')}>
+            <div className="flex flex-col gap-1.5">
+              <div className="lumi-skel h-3.5 w-12" />
+              <div className="lumi-skel h-2.5 w-16 opacity-65" />
+            </div>
+            <div className="lumi-skel h-2.5 w-8 opacity-65" />
+          </div>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-2.5">
       {entries.length === 0 && <div className="py-1 text-ui text-muted-foreground">{t('cron.noRuns')}</div>}

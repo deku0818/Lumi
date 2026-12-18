@@ -147,7 +147,19 @@ export function SubagentDetail({ agent, detail, remote, online, onBack, onRetry,
       }}>
         <ChatContent>
           {detail.rounds.map(round => <RoundView key={round.id} round={round} workspaceDir={agent.cwd} onOpenFile={onOpenFile} />)}
-          {!detail.rounds.length && <p className="text-ui text-muted-foreground">{t(detail.loading ? 'subagent.loading' : 'subagent.empty')}</p>}
+          {!detail.rounds.length && (detail.loading ? (
+            <div className="lumi-skel-block flex flex-col gap-4 py-2" aria-busy="true" aria-label={t('subagent.loading')}>
+              <div className="lumi-skel self-end h-8 w-[54%] rounded-[10px]" />
+              <div className="flex flex-col gap-2.5">
+                <div className="lumi-skel h-2.5 w-[36%] opacity-65" />
+                <div className="lumi-skel h-3 w-[88%]" />
+                <div className="lumi-skel h-3 w-[74%]" />
+                <div className="lumi-skel h-3 w-[48%]" />
+              </div>
+            </div>
+          ) : (
+            <p className="text-ui text-muted-foreground">{t('subagent.empty')}</p>
+          ))}
         </ChatContent>
       </div>
       {jump && <button className="scroll-jump absolute bottom-3 left-1/2 -translate-x-1/2" title={t('chat.toBottom')} onClick={() => { position.pinned = true; scroll.current?.scrollTo({ top: scroll.current.scrollHeight }); setJump(false) }}><ChevronDown size={16} /></button>}
