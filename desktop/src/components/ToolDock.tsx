@@ -14,12 +14,9 @@ import {
   Check,
   FolderOpen,
   Layers,
-  Maximize2,
   MessagesSquare,
-  Minimize2,
   Terminal,
   X,
-  type LucideIcon,
 } from 'lucide-react'
 import {
   clamp,
@@ -87,7 +84,36 @@ export function ToolMenu({ layout, onReveal }: { layout: Layout; onReveal: (tool
     </DropdownMenu>
   )
 }
-const style = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
+function DockFullscreenIcon({ fullscreen }: { fullscreen: boolean }) {
+  return (
+    <svg
+      className="dock-fs-icon"
+      data-fullscreen={fullscreen || undefined}
+      width={14}
+      height={14}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path className="dock-fs-tr" d="M13.2 5.8h2.6a2.4 2.4 0 0 1 2.4 2.4v2.6" />
+      <path className="dock-fs-bl" d="M5.8 13.2v2.6a2.4 2.4 0 0 0 2.4 2.4h2.6" />
+    </svg>
+  )
+}
+const ZERO_INSET = { l: 0, t: 0, r: 0, b: 0 }
+const CONTENT_INSET = { l: 1, t: 35, r: 1, b: 1 }
+function rectStyle(r: Rect, box: Rect, inset = ZERO_INSET): CSSProperties {
+  const s: CSSProperties = { left: r.x + inset.l, top: r.y + inset.t }
+  if (r.x + r.w >= box.w) s.right = inset.r
+  else s.width = Math.max(0, r.w - inset.l - inset.r)
+  if (r.y + r.h >= box.h) s.bottom = inset.b
+  else s.height = Math.max(0, r.h - inset.t - inset.b)
+  return s
+}
 function previewRect(r: Rect, zone: Zone) {
   if (zone === 'left' || zone === 'right')
     return { ...r, x: r.x + (zone === 'right' ? r.w / 2 : 0), w: r.w / 2 }
@@ -102,18 +128,23 @@ type Hint = { target: string; zone: Zone; before?: Tool; rect: Rect }
 export function ToolDock({
   dock,
   open,
+  autoFullscreen = false,
+  onCollapse,
   activityCount,
   portsCount = 0,
   children,
 }: {
   dock: Dock
   open: boolean
+  autoFullscreen?: boolean
+  onCollapse?: () => void
   activityCount: number
   portsCount?: number
   children: Record<Tool, ReactNode>
 }) {
   const { t } = useI18n()
   const { save, focus, fullscreen, setFocus } = dock
+  const isFullscreen = open && (fullscreen || autoFullscreen)
   const [draft, setDraft] = useState<Layout | null>(null)
   const l = draft ?? dock.layout
   const board = useRef<HTMLDivElement>(null),
@@ -128,12 +159,16 @@ export function ToolDock({
   useLayoutEffect(() => {
     if (!open) return
     const el = board.current!
-    const measure = () => resize({ w: el.clientWidth, h: el.clientHeight })
+    const measure = () => {
+      const w = el.clientWidth,
+        h = el.clientHeight
+      resize((cur) => (cur.w === w && cur.h === h ? cur : { w, h }))
+    }
     measure()
     const ob = new ResizeObserver(measure)
     ob.observe(el)
     return () => ob.disconnect()
-  }, [open])
+  }, [open, isFullscreen])
   useLayoutEffect(() => {
     for (const tab of board.current?.querySelectorAll<HTMLElement>('[data-dock-tab][aria-selected=true]') ??
       []) {
@@ -150,16 +185,25 @@ export function ToolDock({
     setDrag(false)
     setHint(null)
   }, [])
+  const exitFullscreen = useCallback(() => {
+    if (autoFullscreen && (!focus || leaves.length <= 1)) {
+      setFocus(null)
+      onCollapse?.()
+      return
+    }
+    setFocus(null)
+  }, [autoFullscreen, focus, leaves.length, setFocus, onCollapse])
   useEffect(() => {
-    if (!fullscreen && !drag) return
+    if (!isFullscreen && !drag) return
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      const wasDragging = drag
       cancel()
-      setFocus(null)
+      if (!wasDragging) exitFullscreen()
     }
     window.addEventListener('keydown', onEscape)
     return () => window.removeEventListener('keydown', onEscape)
-  }, [fullscreen, drag, cancel, setFocus])
+  }, [isFullscreen, drag, cancel, exitFullscreen])
   function start(e: ReactPointerEvent, params: Gesture) {
     if (e.button !== 0 || !e.isPrimary) return
     e.preventDefault()
@@ -228,13 +272,6 @@ export function ToolDock({
       save(moveTab(a.initial, a.tool, dest.target, dest.zone, dest.before))
     }
   }
-  function button(key: string, Icon: LucideIcon, fn: () => void) {
-    return (
-      <button title={t(key)} aria-label={t(key)} onClick={fn}>
-        <Icon size={13} />
-      </button>
-    )
-  }
   return (
     <div
       className={'tool-dock' + (drag ? ' is-dragging' : '')}
@@ -245,7 +282,13 @@ export function ToolDock({
       onLostPointerCapture={cancel}
     >
       {visible.map(({ group: g, rect: r }) => (
-        <div className="group-frame" data-group={g.id} key={g.id} style={style(r)}>
+        <div
+          className="group-frame"
+          data-group={g.id}
+          data-nav-corner={(r.x === 0 && r.y === 0) || undefined}
+          key={g.id}
+          style={rectStyle(r, box)}
+        >
           <header className="group-head titlebar-interactive">
             <div className="tool-tabs" role="tablist">
               {g.tabs.map((tool) => {
@@ -271,13 +314,26 @@ export function ToolDock({
               })}
             </div>
             <div className="group-actions">
-              {button(fullscreen ? 'dock.restore' : 'dock.maximize', fullscreen ? Minimize2 : Maximize2, () =>
-                setFocus(fullscreen ? null : g.active),
-              )}
-              {button('dock.close', X, () => {
-                save(remove(l, g.active))
-                setFocus(null)
-              })}
+              <button
+                type="button"
+                className="dock-fs-btn"
+                title={t(isFullscreen ? 'dock.restore' : 'dock.maximize')}
+                aria-label={t(isFullscreen ? 'dock.restore' : 'dock.maximize')}
+                onClick={() => (isFullscreen ? exitFullscreen() : setFocus(g.active))}
+              >
+                <DockFullscreenIcon fullscreen={isFullscreen} />
+              </button>
+              <button
+                type="button"
+                title={t('dock.close')}
+                aria-label={t('dock.close')}
+                onClick={() => {
+                  save(remove(l, g.active))
+                  setFocus(null)
+                }}
+              >
+                <X size={14} />
+              </button>
             </div>
           </header>
         </div>
@@ -293,11 +349,7 @@ export function ToolDock({
             data-dock-content={tool}
             hidden={!owner}
             className="tool-content"
-            style={
-              r
-                ? style({ x: r.x + 1, y: r.y + 35, w: Math.max(0, r.w - 2), h: Math.max(0, r.h - 36) })
-                : undefined
-            }
+            style={r ? rectStyle(r, box, CONTENT_INSET) : undefined}
           >
             {children[tool]}
           </section>
@@ -312,7 +364,7 @@ export function ToolDock({
             data-axis={b.split.axis}
             key={b.split.id}
             className="divider"
-            style={style(b.rect)}
+            style={rectStyle(b.rect, box)}
             onPointerDown={(e) =>
               start(e, {
                 kind: 'ratio',
@@ -325,7 +377,7 @@ export function ToolDock({
           />
         ))}
       {hint && (
-        <div className="drop-hint" style={style(hint.rect)} data-zone={hint.zone}>
+        <div className="drop-hint" style={rectStyle(hint.rect, box)} data-zone={hint.zone}>
           <span>{t('dock.' + hint.zone)}</span>
         </div>
       )}

@@ -79,7 +79,7 @@ import { PreviewWindow } from './components/PreviewWindow.tsx'
 import { emptyPreviewState, previewReducer, type PreviewFile } from './lib/previewState.ts'
 import { CronPage } from './components/CronPage'
 import { RunsSection } from './components/CronRuns'
-import { WorkspaceWindow, WORKSPACE_SNAP_WIDTH } from './components/WorkspaceWindow'
+import { WorkspaceWindow, WORKSPACE_SNAP_WIDTH, useCompactWorkspace } from './components/WorkspaceWindow'
 import { ToolDock, ToolMenu, useToolDock } from './components/ToolDock'
 import { TerminalPanel } from './components/TerminalPanel'
 import { PortsPanel } from './components/PortsPanel'
@@ -222,7 +222,12 @@ export default function App() {
   // 会话栏和工具栏分别记住宽度。
   const sidebarW = useResizableWidth('lumi-sidebar-width', 256, 200, 420)
   // 悬浮侧栏展开/收起（持久化）
-  const [sidebarOpen, toggleSidebar] = usePersistedFlag('lumi-sidebar-open', true)
+  const [sidebarOpen, toggleSidebarRaw] = usePersistedFlag('lumi-sidebar-open', true)
+  const [sidebarMotion, setSidebarMotion] = useState(false)
+  const toggleSidebar = useCallback(() => {
+    setSidebarMotion(true)
+    toggleSidebarRaw()
+  }, [toggleSidebarRaw])
   // 统一右栏（执行记录/后台任务模块）开合：chat 与 cronjob 视图共用一份状态与宽度，
   // 收起在哪个视图都保持收起——对用户而言它是同一个部件
   const [railEnabled, setRailEnabled] = useState(false)
@@ -601,7 +606,11 @@ export default function App() {
   )
 
   const showRail = view === 'chat' || (view === 'cronjob' && !!activeCronJob)
-  const dockFullscreen = showRail && railOpen && dock.fullscreen
+  const columnsRef = useRef<HTMLDivElement>(null)
+  const compactDock = useCompactWorkspace(columnsRef)
+  const compactDockRef = useLatest(compactDock)
+  const dockFullscreen = showRail && railOpen && (dock.fullscreen || compactDock)
+  const collapseRail = useCallback(() => setRailEnabled(false), [])
 
   // 贴底状态的唯一写入点：pinnedRef 供 layout effect / handler 同步读，showJump 是其渲染镜像，
   // 二者恒为反相——集中到一处保证不漂移。稳定引用，可安全进 effect/callback 依赖。
@@ -1347,13 +1356,17 @@ export default function App() {
     return window.lumi.onMenuAction?.((action) => {
       if (action === 'new-chat') startNewChat()
       if (action === 'settings') openSettings()
-      if (action === 'exit-tool-fullscreen') setDockFocus(null)
+      if (action === 'exit-tool-fullscreen') {
+        setDockFocus(null)
+        if (compactDockRef.current) setRailEnabled(false)
+      }
     })
-  }, [startNewChat, openSettings, setDockFocus])
+  }, [startNewChat, openSettings, setDockFocus, compactDockRef])
 
   const selectSession = useCallback(
     async (tid: string, backend = 'local') => {
       setDockFocus(null)
+      if (compactDockRef.current) setRailEnabled(false)
       setView('chat')
       // 按 thread + backend 精确定位：飞书群在本地/远程 thread 同名，只按 thread 会选错机器
       if (sessionKey(backend, tid) !== activeRef.current) {
@@ -1361,7 +1374,7 @@ export default function App() {
         await activate(tid, s?.workspace_dir || '', backend)
       }
     },
-    [activate, activeRef, sessionsRef, setDockFocus],
+    [activate, activeRef, compactDockRef, sessionsRef, setDockFocus],
   )
 
   // 通知点击：主进程已聚焦窗口，这里切到对应会话。走 selectSession 而非裸 activate：
@@ -2305,8 +2318,14 @@ export default function App() {
       <div className="relative min-h-0 flex-1 flex">
       {/* 悬浮侧栏占位：宽度动画（侧栏本体绝对定位于其中，收起时向左滑出） */}
       <div
-        className="relative shrink-0 transition-[width] duration-300 ease-out"
-        style={{ width: sidebarOpen ? sidebarW.width + FLOAT_GAP * (dockFullscreen ? 1 : 2) : 0 }}
+        className={`relative shrink-0${sidebarMotion ? ' transition-[width] duration-300 ease-out' : ''}`}
+        style={{ width: sidebarOpen ? sidebarW.width + FLOAT_GAP * 2 : dockFullscreen ? FLOAT_GAP : 0 }}
+        onTransitionEnd={(e) => {
+          if (e.target === e.currentTarget && e.propertyName === 'width') setSidebarMotion(false)
+        }}
+        onTransitionCancel={(e) => {
+          if (e.target === e.currentTarget && e.propertyName === 'width') setSidebarMotion(false)
+        }}
       >
       <Sidebar
         width={sidebarW.width}
@@ -2337,16 +2356,23 @@ export default function App() {
         onDelete={setPendingDelete}
       />
       </div>
-      {sidebarOpen && <ResizeHandle start={() => delta => sidebarW.setWidth(sidebarW.width + delta)} placement={dockFullscreen ? 'overlay' : 'floating'} />}
+      {sidebarOpen && <ResizeHandle start={() => delta => sidebarW.setWidth(sidebarW.width + delta)} placement="floating" />}
 
       <div
+        ref={columnsRef}
         className="session-columns"
-        data-tools-open={showRail && railOpen || undefined}
         data-fullscreen={dockFullscreen || undefined}
         data-nav-inset={dockFullscreen && !sidebarOpen ? (isMacTitleBar ? 'mac' : 'standard') : undefined}
       >
       {dockFullscreen && !sidebarOpen && (
-        <Button variant="ghost" size="icon-sm" className="dock-expand-nav titlebar-interactive" onClick={toggleSidebar} title={t('sidebar.expand')} aria-label={t('sidebar.expand')}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={`dock-expand-nav titlebar-interactive${sidebarMotion ? ' toggle-fade-in' : ''}`}
+          onClick={toggleSidebar}
+          title={t('sidebar.expand')}
+          aria-label={t('sidebar.expand')}
+        >
           <PanelLeft />
         </Button>
       )}
@@ -2368,7 +2394,7 @@ export default function App() {
               // 让点击穿透容器（含 100px 纯 padding 区），按钮自己 auto 恢复命中
               <div
                 className={`titlebar-interactive pointer-events-none flex items-center ${
-                  isMacTitleBar ? 'pl-[100px] translate-y-[10px]' : 'pl-3'
+                  isMacTitleBar ? 'pl-[100px] translate-y-[10px]' : 'pl-3.5'
                 }`}
               >
                 <Button
@@ -2404,7 +2430,7 @@ export default function App() {
               )}
             </div>
             {showRail && (
-              <div className="dock-controls titlebar-interactive">
+              <div className={`dock-controls titlebar-interactive${isMacTitleBar ? ' translate-y-[9px]' : ''}`}>
                 <ToolMenu layout={dock.layout} onReveal={revealTool} />
                 <Button
                   size="icon-sm"
@@ -2423,10 +2449,12 @@ export default function App() {
       </main>
       {showRail && (
         <WorkspaceWindow {...railW} open={railOpen} fullscreen={dockFullscreen}
-          onCollapse={() => setRailEnabled(false)} onFullscreen={() => setDockFocus('workspace')}>
+          onCollapse={collapseRail} onFullscreen={() => setDockFocus('workspace')}>
           <ToolDock
             dock={dock}
             open={railOpen}
+            autoFullscreen={compactDock}
+            onCollapse={collapseRail}
             activityCount={railCount}
             portsCount={railRemote ? (portsByMachine[railBackend]?.forwards.filter((f) => f.active).length ?? 0) : 0}
           >

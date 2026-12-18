@@ -74,8 +74,8 @@ export function ResizeHandle({ start, placement = 'inline', label }: {
         e.preventDefault()
         start()(e.key === 'ArrowLeft' ? -24 : 24)
       }}
-      style={placement === 'floating' ? { transform: `translateX(${FLOAT_GAP}px)` } : undefined}
-      className={`shrink-0 w-1.5 z-10 touch-none cursor-col-resize ${placement === 'overlay' ? '-mx-0.75' : '-mx-0.5'}`}
+      style={placement === 'floating' ? { transform: `translateX(${-FLOAT_GAP}px)` } : undefined}
+      className="shrink-0 w-1.5 -mx-0.75 z-10 touch-none cursor-col-resize"
     />
   )
 }

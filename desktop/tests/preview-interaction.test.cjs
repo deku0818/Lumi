@@ -23,12 +23,12 @@ async function browserFixture() {
   } })
   const { outputFiles } = await require('esbuild').build({
     stdin: { resolveDir: root, loader: 'tsx', contents: `
-      import {useReducer,useState} from 'react'; import {createRoot} from 'react-dom/client';
+      import {useReducer,useRef,useState} from 'react'; import {createRoot} from 'react-dom/client';
       import {PreviewWindow} from './src/components/PreviewWindow';
       import {ToolDock,useToolDock} from './src/components/ToolDock';
       import {ChatSegment} from './src/components/chat/ChatContent';
       import {previewReducer,emptyPreviewState} from './src/lib/previewState';
-      import {WorkspaceWindow,WORKSPACE_SNAP_WIDTH} from './src/components/WorkspaceWindow';
+      import {WorkspaceWindow,WORKSPACE_SNAP_WIDTH,useCompactWorkspace} from './src/components/WorkspaceWindow';
       import {useResizableWidth} from './src/components/ResizeHandle';
       window.pageState='missing';
       window.lumi={
@@ -79,16 +79,18 @@ async function browserFixture() {
       function Fixture(){
         const [preview,dispatch]=useReducer(previewReducer,emptyPreviewState);
         const [open,setOpen]=useState(true);
+        const colsRef=useRef(null),compact=useCompactWorkspace(colsRef);
         const width=useResizableWidth('preview-test-width',440,WORKSPACE_SNAP_WIDTH),dock=useToolDock();
+        const full=open && (dock.fullscreen || compact);
         const openFile=file=>{dispatch({type:'open',owner:'test',file});setOpen(true)};
         Object.assign(window,{__fixture:{choose:name=>openFile(files.find(file=>file.path.startsWith('/'+name+'.'))),show:setOpen,focus:dock.fullscreen}});
         return <div style={{height:'100vh',display:'flex',paddingLeft:140}}>
-          <div className="session-columns" data-fullscreen={open && dock.fullscreen || undefined}>
+          <div ref={colsRef} className="session-columns" data-fullscreen={full || undefined}>
           <main style={{flex:1,minWidth:0}}><ChatSegment segment={segment} workspaceDir='/' onOpenFile={openFile}/><button id="rail-toggle" onClick={()=>setOpen(!open)}>Toggle</button></main>
-          <WorkspaceWindow {...width} open={open} fullscreen={dock.fullscreen} onCollapse={()=>setOpen(false)} onFullscreen={()=>dock.setFocus('workspace')}><ToolDock dock={dock} open={open} activityCount={0}>{{files:
+          <WorkspaceWindow {...width} open={open} fullscreen={full} onCollapse={()=>setOpen(false)} onFullscreen={()=>dock.setFocus('workspace')}><ToolDock dock={dock} open={open} autoFullscreen={compact} onCollapse={()=>setOpen(false)} activityCount={0}>{{files:
             <PreviewWindow files={preview.files} activePath={preview.activePath} remote={false} projectRoot='/' projectGateway={projectGateway} visible={open}
               onOpen={openFile} onSelect={path=>dispatch({type:'select',path})} onCloseTab={path=>dispatch({type:'close',path})}/>,
-            term:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div></div>}
+            term:null,ports:null,agent:null,activity:null}}</ToolDock></WorkspaceWindow></div></div>}
       createRoot(document.getElementById('root')).render(<Fixture/>);` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' },
     define: { 'process.env.NODE_ENV': '"production"' },
@@ -312,6 +314,14 @@ async function browserFixture() {
   await run("document.querySelector('[title=\"dock.restore\"]').click()")
   await wait("!window.__fixture.focus")
   if ((await inspector()).width!==fitted.width) throw Error('Restore button must return to the fitted split width')
+  await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {width:860,height:700,deviceScaleFactor:1,mobile:false})
+  await wait("!!document.querySelector('.session-columns[data-fullscreen]')")
+  await run("document.querySelector('[title=\"dock.restore\"]').click()")
+  await wait("document.querySelector('.session-tools').hidden")
+  await run("document.querySelector('#rail-toggle').click()")
+  await wait("!!document.querySelector('.session-columns[data-fullscreen]') && !document.querySelector('.session-tools').hidden")
+  await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride')
+  await wait("!document.querySelector('.session-columns[data-fullscreen]')")
   win.webContents.debugger.detach()
   await run('window.__fixture.show(false)')
   await wait("document.querySelector('.session-tools').hidden")
